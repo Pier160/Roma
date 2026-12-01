@@ -109,6 +109,19 @@ header a.on{box-shadow:0 0 14px var(--glow)}
 .file .ic{width:1.5rem;height:1.5rem;flex:none;color:var(--accent)}
 .file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file:hover,.file.has{border-style:solid;border-color:var(--accent);color:var(--ink);box-shadow:0 0 16px var(--glow)}
+#mus{position:fixed;left:.8rem;bottom:calc(.8rem + env(safe-area-inset-bottom,0px));z-index:12;display:none;gap:.5rem;align-items:center;flex-wrap:wrap;max-width:calc(100vw - 1.6rem)}
+#mus .btn2{background:var(--surface);display:inline-flex;align-items:center;gap:.4rem}
+#mus .live{border-color:var(--accent);box-shadow:0 0 14px var(--glow)}
+.eq{display:inline-flex;align-items:flex-end;gap:2px;height:.9rem;margin-left:.2rem}
+.eq i{width:3px;background:var(--accent);border-radius:2px;transform-origin:bottom;animation:eq .9s ease-in-out infinite alternate}
+.eq i:nth-child(1){height:45%}.eq i:nth-child(2){height:100%;animation-delay:-.3s}.eq i:nth-child(3){height:70%;animation-delay:-.6s}
+@keyframes eq{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
+#ytm{position:fixed;right:.8rem;bottom:calc(.8rem + env(safe-area-inset-bottom,0px));z-index:12;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--surface);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));box-shadow:0 0 14px var(--glow);transition:transform .2s,box-shadow .2s}
+#ytm:hover{transform:scale(1.12);box-shadow:0 0 22px var(--accent),0 0 40px var(--glow)}
+#ytm svg{width:60%;height:60%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+
+
 .cs-l li{padding:.55rem .85rem;border-radius:.8rem;cursor:pointer;font-size:.92rem;color:var(--ink);transition:background .15s,color .15s,padding .15s}
 .cs-l li:hover{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);padding-left:1.05rem}
 .cs-l li.on{background:var(--accent);color:#fff;font-weight:600;box-shadow:0 0 14px var(--glow)}
@@ -123,6 +136,17 @@ header a.on{box-shadow:0 0 14px var(--glow)}
 @keyframes fall{0%{transform:translate3d(0,-20vh,0) rotate(-10deg);opacity:0}8%{opacity:var(--o)}90%{opacity:var(--o)}100%{transform:translate3d(0,120vh,0) rotate(10deg);opacity:0}}
 @keyframes sway{from{transform:translateX(-16px)}to{transform:translateX(16px)}}
 @media(prefers-reduced-motion:reduce){#ic{display:none}}
+
+
+
+
+
+
+
+
+
+
+
 /* Responsivo */
 .split{min-height:100dvh}
 .split.land .hero{padding-top:5rem}
@@ -137,7 +161,9 @@ header a.on{box-shadow:0 0 14px var(--glow)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 // ====== CONFIGURACIÓN: pega aquí tus datos de Supabase para usar la base de datos real ======
-const CFG = { url: '', key: '', photo: '' }; // photo: ruta de la foto de portada, por ejemplo 'romina.jpg' (archivo junto a index.html)
+// music: ruta de la canción de bienvenida, por ejemplo 'cancion.mp3' (archivo junto a index.html)
+// ytm: enlace del canal de YouTube Music que abren los botones
+const CFG = { url: '', key: '', photo: '', music: '', ytm: 'https://music.youtube.com/@cris_emejota' }; // photo: ruta de la foto de portada, por ejemplo 'romina.jpg' (archivo junto a index.html)
 // =======================================================================================
 const live = !!(CFG.url && CFG.key && window.supabase);
 const sb = live ? supabase.createClient(CFG.url, CFG.key) : null;
@@ -189,7 +215,10 @@ const ICO = {
   spark: '<path d="M12 3c.6 4.5 2.5 6.4 7 7-4.5.6-6.4 2.5-7 7-.6-4.5-2.5-6.4-7-7 4.5-.6 6.4-2.5 7-7z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
-  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.7"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/>'
+  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.7"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/>',
+  play: '<path d="M8 5.5v13l11-6.5z"/>',
+  pause: '<path d="M8 5.5v13M16 5.5v13"/>',
+  music: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'
 };
 const I = (n, f) => `<svg class="ic" viewBox="0 0 24 24" fill="${f ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
 const tgLabel = d => d ? I('sun') + ' Día' : I('moon') + ' Noche';
@@ -376,6 +405,7 @@ function index() {
 const NAV = [['dashboard', 'Inicio'], ['calendario', 'Calendario'], ['diario', 'Diario'], ['galeria', 'Galería'], ['notas', 'Otras cosas']];
 function route() {
   const h = location.hash.slice(1);
+  Mus.sync();
   if (!user) return index();
   if (!NAV.some(n => n[0] === h)) { location.hash = 'dashboard'; return }
   document.body.classList.add('in');
@@ -443,6 +473,27 @@ function buildIcons() {
     d.innerHTML = `<i style="animation-duration:${(4 + Math.random() * 4).toFixed(1)}s;animation-delay:-${(Math.random() * 4).toFixed(1)}s"><svg viewBox="0 0 24 24">${ALL[(i * 5) % ALL.length]}</svg></i>`;
     box.append(d);
   }
+}
+/* ---------- Música de bienvenida (suena al ingresar) ---------- */
+const Mus = (() => {
+  const au = new Audio(), box = document.createElement('div'), pl = document.createElement('button'), ch = document.createElement('label'), inp = document.createElement('input');
+  let has = !!CFG.music, on = ls.get('musica', 1) !== 0, wait = false;
+  au.loop = true; au.volume = .6; if (has) au.src = CFG.music;
+  box.id = 'mus'; pl.type = 'button'; pl.className = 'btn2'; ch.className = 'btn2'; ch.style.cursor = 'pointer'; ch.innerHTML = I('music') + ' Elegir canción';
+  inp.type = 'file'; inp.accept = 'audio/*'; inp.hidden = true; ch.append(inp); box.append(pl, ch); document.body.append(box);
+  const upd = () => { const p = !au.paused; pl.style.display = has ? '' : 'none'; ch.style.display = CFG.music && has ? 'none' : '';
+    pl.innerHTML = (p ? I('pause') : I('play')) + ' Música' + (p ? '<span class="eq"><i></i><i></i><i></i></span>' : ''); pl.classList.toggle('live', p); pl.setAttribute('aria-label', p ? 'Pausar música' : 'Reproducir música') };
+  const go = () => { if (!has || !on || !user) return;
+    au.play().catch(() => { if (wait) return; wait = true; const u = () => { wait = false; removeEventListener('pointerdown', u); removeEventListener('keydown', u); go() }; addEventListener('pointerdown', u); addEventListener('keydown', u) }) };
+  au.onplay = au.onpause = upd; au.onerror = () => { if (CFG.music) { has = false; upd() } };
+  pl.onclick = () => { if (au.paused) { on = true; ls.set('musica', 1); go() } else { on = false; ls.set('musica', 0); au.pause() } };
+  inp.onchange = e => { const f = e.target.files[0]; if (!f) return; au.src = URL.createObjectURL(f); has = true; on = true; ls.set('musica', 1); go(); upd() };
+  upd();
+  return { sync() { box.style.display = user ? 'flex' : 'none'; if (user) go(); else au.pause() } };
+})();
+if (CFG.ytm) {
+  const a = document.createElement('a'); a.id = 'ytm'; a.href = CFG.ytm; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = 'Abrir en YouTube Music'; a.setAttribute('aria-label', 'Abrir en YouTube Music');
+  a.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z" fill="currentColor"/></svg>`; document.body.append(a);
 }
 buildIcons(); addEventListener('resize', buildIcons);
 addEventListener('hashchange', route);
