@@ -1,0 +1,358 @@
+.diary-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.diary-mobile-switch {
+  display: none;
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+}
+
+.book-wrap {
+  position: relative;
+  perspective: 1600px;
+}
+
+.book {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(260px, 0.9fr) minmax(320px, 1.25fr);
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  border-radius: 1.35rem;
+  box-shadow:
+    0 20px 55px rgba(0, 0, 0, 0.16),
+    0 0 28px color-mix(in srgb, var(--glow) 35%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--paper-line) 70%, transparent);
+  overflow: hidden;
+  min-height: 620px;
+}
+
+/* Central shaded spine & ribbon bookmark */
+.book::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 41.8%;
+  width: 34px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(0, 0, 0, 0.08) 45%,
+    rgba(0, 0, 0, 0.16) 50%,
+    rgba(0, 0, 0, 0.07) 58%,
+    transparent
+  );
+  pointer-events: none;
+  z-index: 2;
+}
+
+.book-ribbon {
+  position: absolute;
+  top: 0;
+  left: 41.8%;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 76px;
+  background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+  box-shadow: 0 4px 12px var(--glow);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.book-page {
+  padding: 1.5rem 1.45rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.book-page.left {
+  border-right: 1px dashed var(--paper-line);
+  background: linear-gradient(90deg, var(--paper) 92%, color-mix(in srgb, var(--paper) 88%, #000 12%));
+}
+
+.book-page.right {
+  padding-left: 2rem;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--paper) 94%, #000 6%), var(--paper) 8%);
+}
+
+.book-ornament {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--accent);
+  border-bottom: 1px solid var(--paper-line);
+  padding-bottom: 0.65rem;
+}
+
+.book-ornament svg {
+  width: 96px;
+  height: 28px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+
+.book-filters {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.book-filter-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.book-index {
+  flex: 1;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  max-height: 410px;
+  padding-right: 0.25rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) transparent;
+}
+
+.book-entry-row {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-bottom: 1px solid var(--paper-line);
+  border-radius: 0.75rem;
+  padding: 0.55rem 0.7rem;
+  cursor: pointer;
+  font: inherit;
+  display: grid;
+  gap: 0.18rem;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+
+.book-entry-row:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  transform: translateX(2px);
+}
+
+.book-entry-row.on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.book-entry-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.book-entry-meta {
+  font-size: 0.75rem;
+  color: var(--soft);
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+/* Right page: lined writing sheet */
+.sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--paper-line);
+  padding-bottom: 0.65rem;
+}
+
+.font-pills {
+  display: inline-flex;
+  gap: 0.25rem;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  padding: 0.2rem;
+  border-radius: 0.8rem;
+  border: 1px solid var(--line);
+}
+
+.font-pills button {
+  border: 0;
+  background: transparent;
+  color: var(--soft);
+  border-radius: 0.65rem;
+  padding: 0.25rem 0.6rem;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.font-pills button.on {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.sheet-meta {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.sheet-title {
+  width: 100%;
+  border: 0;
+  border-bottom: 1.5px solid var(--paper-line);
+  background: transparent;
+  color: var(--ink);
+  font-family: 'Lora', Georgia, serif;
+  font-size: 1.45rem;
+  font-weight: 600;
+  padding: 0.25rem 0.1rem;
+  outline: none;
+}
+
+.sheet-title:focus {
+  border-bottom-color: var(--accent);
+}
+
+.book-ruled {
+  position: relative;
+  flex: 1;
+  display: flex;
+  border-radius: 0.85rem;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 31px,
+    var(--paper-line) 31px,
+    var(--paper-line) 32px
+  );
+  background-position: 0 6px;
+  padding-left: 2.2rem;
+}
+
+.book-ruled::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1.45rem;
+  width: 1.5px;
+  background: var(--paper-margin);
+  pointer-events: none;
+}
+
+.sheet-textarea {
+  width: 100%;
+  min-height: 310px;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+  resize: vertical;
+  padding: 0.35rem 0.5rem 0.6rem 0;
+  line-height: 32px;
+  font-size: 1.32rem;
+}
+
+.book.font-cursive .sheet-textarea,
+.dash-diary-preview.font-cursive {
+  font-family: 'Caveat', cursive;
+  font-size: 1.42rem;
+  line-height: 32px;
+}
+
+.book.font-editorial .sheet-textarea,
+.dash-diary-preview.font-editorial {
+  font-family: 'Lora', Georgia, serif;
+  font-size: 1.03rem;
+  line-height: 32px;
+}
+
+.book.font-clear .sheet-textarea,
+.dash-diary-preview.font-clear {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-size: 0.96rem;
+  line-height: 32px;
+}
+
+.sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--paper-line);
+  padding-top: 0.65rem;
+}
+
+.sheet-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.fav-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.fav-toggle.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .diary-mobile-switch {
+    display: flex;
+  }
+  .book {
+    grid-template-columns: 1fr;
+    min-height: 540px;
+  }
+  .book::before,
+  .book-ribbon {
+    display: none;
+  }
+  .book-page.left {
+    border-right: 0;
+  }
+  .book-page.right {
+    padding-left: 1.15rem;
+  }
+  .book[data-pane="index"] .book-page.right {
+    display: none;
+  }
+  .book[data-pane="sheet"] .book-page.left {
+    display: none;
+  }
+  .sheet-meta {
+    grid-template-columns: 1fr 1fr;
+  }
+}

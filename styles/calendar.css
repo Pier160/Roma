@@ -1,0 +1,265 @@
+.cal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.seg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--surface);
+  color: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  padding: 0.4rem 0.8rem;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+
+.seg-btn:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.seg-btn.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 0 12px var(--glow);
+}
+
+.cat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+}
+
+.cal-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(290px, 0.95fr);
+  gap: 1.1rem;
+  align-items: start;
+}
+
+.cal-board {
+  padding: 1.1rem;
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.85rem;
+}
+
+.cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cap {
+  text-transform: capitalize;
+  font-family: 'Lora', serif;
+  font-size: 1.15rem;
+}
+
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  font-size: 0.78rem;
+  color: var(--soft);
+  margin-bottom: 0.75rem;
+}
+
+.cal-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.dows, .days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.dows {
+  margin-bottom: 0.35rem;
+  text-align: center;
+}
+
+.dows em {
+  font-style: normal;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--soft);
+}
+
+.day {
+  min-height: 84px;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  padding: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  text-align: left;
+  transition: transform 0.15s, border-color 0.2s, box-shadow 0.2s;
+}
+
+.day:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+
+.day.today {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--glow) 60%, transparent);
+}
+
+.day.sel {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.day-num {
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.day.today .day-num {
+  color: var(--accent);
+}
+
+.day-previews {
+  display: grid;
+  gap: 2px;
+}
+
+.day-pill {
+  font-size: 0.68rem;
+  line-height: 1.2;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--surface) 85%, var(--bg));
+  border-left: 2.5px solid var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.day-pill.done {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.day-more {
+  font-size: 0.67rem;
+  color: var(--soft);
+  padding-left: 2px;
+}
+
+.cal-agenda {
+  display: grid;
+  gap: 0.85rem;
+  position: sticky;
+  top: 4.8rem;
+}
+
+.cal-agenda-hd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.cal-agenda-date {
+  text-transform: capitalize;
+  font-size: 1.15rem;
+}
+
+.agenda-list {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.agenda-item {
+  padding: 0.85rem;
+  border-radius: 1rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  display: grid;
+  gap: 0.35rem;
+}
+
+.agenda-item.done {
+  opacity: 0.72;
+}
+
+.agenda-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.cal-results {
+  margin-top: 1.2rem;
+}
+
+@media (max-width: 920px) {
+  .cal-layout {
+    grid-template-columns: 1fr;
+  }
+  .cal-agenda {
+    position: static;
+  }
+}
+
+@media (max-width: 560px) {
+  .day {
+    min-height: 54px;
+    padding: 0.25rem;
+  }
+  .day-pill {
+    display: none;
+  }
+  .day-dots {
+    display: flex;
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .day-dots b {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+}
