@@ -110,6 +110,9 @@ export async function login() {
     if (err?.code === 'auth/popup-blocked') {
       throw new Error('Tu navegador bloqueó la ventana de Google. Permite las ventanas emergentes e inténtalo de nuevo.');
     }
+    if (err?.code === 'auth/unauthorized-domain') {
+      throw new Error('Este dominio no está autorizado en la configuración de Firebase Auth.');
+    }
     throw new Error(err?.message || 'No se pudo iniciar sesión con Google.');
   }
 }

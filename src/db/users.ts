@@ -55,7 +55,7 @@ export async function getOrCreateUser(uid: string, email: string, displayName?: 
 
     return result[0];
   } catch (error) {
-    console.warn('Database query failed in getOrCreateUser — falling back to in-memory store:', error);
-    return getOrCreateMockUser(uid, email, displayName);
+    console.error('Database query failed in getOrCreateUser:', error);
+    throw new Error('No se pudo sincronizar el usuario en la base de datos.', { cause: error });
   }
 }

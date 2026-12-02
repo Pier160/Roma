@@ -10,6 +10,8 @@
   --paper: #FFFDF8;
   --paper-line: rgba(180, 145, 148, 0.25);
   --paper-margin: rgba(255, 10, 54, 0.28);
+  --iron-cursor: auto;
+  --iron-pointer: pointer;
   color-scheme: light;
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top, 0px);
@@ -50,6 +52,7 @@
 
 html {
   scroll-padding-top: env(safe-area-inset-top, 0px);
+  cursor: var(--iron-cursor);
 }
 
 * {
@@ -62,6 +65,24 @@ body {
   color: var(--ink);
   font: 400 16px/1.5 'Plus Jakarta Sans', system-ui, sans-serif;
   transition: background 0.3s, color 0.3s;
+  cursor: var(--iron-cursor);
+}
+
+a, button, select, summary, label[for], label.file,
+[role="button"], .btn, .btn2, .cs-b, .cs-l li,
+.seg-btn, .day, .book-entry-row, .font-pills button, .fav-toggle,
+.masonry figure, .dash-diary-preview, .thumbs img,
+input[type="checkbox"], input[type="radio"], #im-chibi {
+  cursor: var(--iron-pointer) !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="submit"]):not([type="button"]),
+textarea, .sheet-title, .sheet-textarea {
+  cursor: text !important;
+}
+
+button:disabled, .btn:disabled {
+  cursor: var(--iron-cursor) !important;
 }
 
 body.in::before {
@@ -853,6 +874,220 @@ main {
 @keyframes im-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
 @keyframes fall { 0% { transform: translate3d(0, -20vh, 0) rotate(-10deg); opacity: 0; } 8% { opacity: var(--o); } 90% { opacity: var(--o); } 100% { transform: translate3d(0, 120vh, 0) rotate(10deg); opacity: 0; } }
 @keyframes sway { from { transform: translateX(-16px); } to { transform: translateX(16px); } }
+@keyframes chibi-hop { 0% { transform: scale(1) translateY(0); } 35% { transform: scale(1.09, 0.92) translateY(3px); } 70% { transform: scale(0.96, 1.06) translateY(-11px); } 100% { transform: scale(1) translateY(0); } }
+@keyframes chibi-head-bob { 0%, 100% { transform: rotate(-3.5deg) translateY(0); } 50% { transform: rotate(3.5deg) translateY(-1.8px); } }
+@keyframes chibi-torso-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.022, 0.982); } }
+@keyframes chibi-legs-hover { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(6deg); } }
+@keyframes chibi-eye-blink { 0%, 44%, 48%, 92%, 96%, 100% { opacity: 0.92; transform: translate(-50%, -50%) scaleY(1); } 46%, 94% { opacity: 0.12; transform: translate(-50%, -50%) scaleY(0.15); } }
+@keyframes chibi-reactor { 0%, 100% { opacity: 0.72; transform: translate(-50%, -50%) scale(0.88); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.3); } }
+@keyframes chibi-jet { 0%, 100% { transform: scaleY(0.82) scaleX(0.9); opacity: 0.78; } 50% { transform: scaleY(1.28) scaleX(1.08); opacity: 1; } }
+@keyframes chibi-spark { 0% { opacity: 0.92; transform: translate3d(0, 0, 0) scale(1); } 100% { opacity: 0; transform: translate3d(var(--dx, 0px), var(--dy, 18px), 0) scale(0.18); } }
+@keyframes chibi-ring { 0% { opacity: 0.85; transform: translate(-50%, -50%) scale(0.4); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.85); } }
+
+/* Chibi Iron Man mascot */
+#im-chibi {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  user-select: none;
+  will-change: transform;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chibi-body {
+  position: relative;
+  height: clamp(82px, 13vh, 118px);
+  aspect-ratio: var(--chibi-ratio, 0.46);
+  transform-origin: center 60%;
+  transition: opacity 0.25s ease-out;
+  pointer-events: none;
+  opacity: 0;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.28)) drop-shadow(0 0 12px color-mix(in srgb, var(--accent) 34%, transparent));
+}
+
+.chibi-body.ready {
+  opacity: 1;
+}
+
+#im-chibi:hover .chibi-body {
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.34)) drop-shadow(0 0 18px var(--glow));
+}
+
+#im-chibi.hop .chibi-body {
+  animation: chibi-hop 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.chibi-part {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.chibi-part img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.chibi-head {
+  z-index: 3;
+  transform-origin: 48% 36%;
+  animation: chibi-head-bob 2.6s ease-in-out infinite;
+}
+
+.chibi-torso {
+  z-index: 2;
+  transform-origin: 46% 47%;
+  animation: chibi-torso-breathe 2.2s ease-in-out infinite;
+}
+
+.chibi-legs {
+  z-index: 1;
+  transform-origin: 48% 55%;
+  transition: transform 0.16s ease-out;
+}
+
+#im-chibi:not(.flying) .chibi-legs {
+  animation: chibi-legs-hover 2.1s ease-in-out infinite;
+}
+
+.chibi-eye {
+  position: absolute;
+  width: 18%;
+  height: 3.4%;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at center, #ffffff 15%, #9bf0ff 65%, transparent 100%);
+  box-shadow: 0 0 8px #8be9ff, 0 0 14px rgba(139, 233, 255, 0.75);
+  mix-blend-mode: screen;
+  animation: chibi-eye-blink 4.8s ease-in-out infinite;
+}
+
+.chibi-eye.r {
+  width: 21%;
+  height: 3.8%;
+}
+
+.chibi-reactor {
+  position: absolute;
+  width: 15%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 15%, #8be9ff 55%, transparent 100%);
+  box-shadow: 0 0 10px #8be9ff, 0 0 18px rgba(100, 225, 255, 0.85);
+  mix-blend-mode: screen;
+  animation: chibi-reactor 1.6s ease-in-out infinite;
+}
+
+.chibi-jet {
+  position: absolute;
+  bottom: -8px;
+  left: 52%;
+  width: 68%;
+  height: 18px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  opacity: 0.55;
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+#im-chibi.flying .chibi-jet {
+  opacity: 1;
+  transform: translateX(-50%) scaleY(1.2);
+}
+
+.chibi-jet::before,
+.chibi-jet::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 9px;
+  height: 17px;
+  border-radius: 50% 50% 60% 60%;
+  background: radial-gradient(circle at 50% 25%, #ffffff 0%, #8be9ff 45%, color-mix(in srgb, var(--accent) 75%, #00d4ff) 85%, transparent 100%);
+  filter: blur(0.6px) drop-shadow(0 0 6px #7ce7ff);
+  transform-origin: top center;
+  animation: chibi-jet 0.2s ease-in-out infinite;
+}
+
+.chibi-jet::before { left: 10%; }
+.chibi-jet::after { right: 12%; animation-delay: -0.1s; }
+
+.chibi-ring {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 2px solid #8be9ff;
+  box-shadow: 0 0 14px #7ce7ff, inset 0 0 10px color-mix(in srgb, var(--accent) 50%, transparent);
+  pointer-events: none;
+  z-index: 11;
+  animation: chibi-ring 0.55s ease-out forwards;
+}
+
+.chibi-spark {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 11;
+  background: radial-gradient(circle, #ffffff 0%, #7ce7ff 55%, transparent 100%);
+  box-shadow: 0 0 8px #7ce7ff, 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent);
+  animation: chibi-spark 0.55s ease-out forwards;
+}
+
+.chibi-bubble {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: max-content;
+  max-width: min(230px, 68vw);
+  padding: 0.52rem 0.78rem;
+  border-radius: 1rem 1rem 0.35rem 1rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22), 0 0 16px color-mix(in srgb, var(--glow) 65%, transparent);
+  font: 500 0.8rem/1.35 'Plus Jakarta Sans', system-ui, sans-serif;
+  text-align: left;
+  opacity: 0;
+  transform: translateY(6px) scale(0.95);
+  pointer-events: none;
+  transition: opacity 0.22s, transform 0.22s;
+}
+
+.chibi-bubble.align-l {
+  left: 0;
+  right: auto;
+  border-radius: 1rem 1rem 1rem 0.35rem;
+}
+
+.chibi-bubble.flip-y {
+  top: calc(100% + 10px);
+  bottom: auto;
+  border-radius: 0.35rem 1rem 1rem 1rem;
+}
+
+.chibi-bubble.flip-y:not(.align-l) {
+  border-radius: 1rem 0.35rem 1rem 1rem;
+}
+
+.chibi-bubble.show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
 
 @media (max-width: 640px) {
   header { padding: 0.6rem 0.8rem; }
@@ -861,6 +1096,7 @@ main {
   header nav::-webkit-scrollbar { display: none; }
   header nav a { white-space: nowrap; }
   main { padding: 1rem 0.8rem 4.5rem; }
+  .chibi-body { height: 78px; }
 }
 
 @media (max-width: 560px) {
@@ -870,6 +1106,8 @@ main {
 
 @media (prefers-reduced-motion: reduce) {
   #ic { display: none; }
-  #im .im-logo { animation: none; }
+  #im .im-logo, .chibi-head, .chibi-torso, .chibi-legs, .chibi-eye, .chibi-reactor, .chibi-jet::before, .chibi-jet::after { animation: none; }
+  #im-chibi { left: auto; top: auto; right: 3.9rem; bottom: calc(0.65rem + env(safe-area-inset-bottom, 0px)); transform: none !important; }
+  .chibi-jet { display: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -408,6 +408,523 @@ function initAssistant() {
   render();
 }
 
+function initIronCursor() {
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      if (!w || !h) return;
+
+      const src = document.createElement('canvas');
+      src.width = w;
+      src.height = h;
+      const sctx = src.getContext('2d');
+      sctx.drawImage(img, 0, 0);
+      const { data } = sctx.getImageData(0, 0, w, h);
+
+      const sliceSprite = (xStart, xEnd, size, findTip) => {
+        let minX = xEnd;
+        let maxX = xStart;
+        let minY = h;
+        let maxY = 0;
+        for (let y = 0; y < h; y++) {
+          for (let x = xStart; x < xEnd; x++) {
+            if (data[(y * w + x) * 4 + 3] > 20) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX <= minX || maxY <= minY) return null;
+
+        const sw = maxX - minX + 1;
+        const sh = maxY - minY + 1;
+        const scale = Math.min((size - 2) / sw, (size - 2) / sh);
+        const dw = Math.max(1, Math.round(sw * scale));
+        const dh = Math.max(1, Math.round(sh * scale));
+        const dx = Math.floor((size - dw) / 2);
+        const dy = Math.floor((size - dh) / 2);
+
+        const out = document.createElement('canvas');
+        out.width = size;
+        out.height = size;
+        const octx = out.getContext('2d');
+        octx.imageSmoothingEnabled = true;
+        octx.imageSmoothingQuality = 'high';
+        octx.drawImage(src, minX, minY, sw, sh, dx, dy, dw, dh);
+
+        let hx = Math.floor(size / 2);
+        let hy = Math.floor(size / 2);
+        if (findTip) {
+          const scaled = octx.getImageData(0, 0, size, size).data;
+          let bestScore = Infinity;
+          for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+              if (scaled[(y * size + x) * 4 + 3] > 50) {
+                const score = x + y;
+                if (score < bestScore) {
+                  bestScore = score;
+                  hx = x;
+                  hy = y;
+                }
+              }
+            }
+          }
+        }
+
+        return { url: out.toDataURL('image/png'), hx, hy };
+      };
+
+      const mid = Math.floor(w / 2);
+      const pointerSprite = sliceSprite(0, mid, 38, true);
+      const defaultSprite = sliceSprite(mid, w, 34, false);
+
+      const rootStyle = document.documentElement.style;
+      if (defaultSprite) {
+        rootStyle.setProperty(
+          '--iron-cursor',
+          `url("${defaultSprite.url}") ${defaultSprite.hx} ${defaultSprite.hy}, auto`
+        );
+      }
+      if (pointerSprite) {
+        rootStyle.setProperty(
+          '--iron-pointer',
+          `url("${pointerSprite.url}") ${pointerSprite.hx} ${pointerSprite.hy}, pointer`
+        );
+      }
+    } catch {}
+  };
+  img.src = '/assets/aistudio/image_2414e91c.png';
+}
+
+function initIronChibi() {
+  const wrap = document.createElement('button');
+  wrap.id = 'im-chibi';
+  wrap.type = 'button';
+  wrap.title = 'Iron Man chibi';
+  wrap.setAttribute('aria-label', 'Saludar a tu mascotita Iron Man chibi');
+
+  const bubble = document.createElement('span');
+  bubble.className = 'chibi-bubble';
+  bubble.id = 'im-chibi-msg';
+  bubble.setAttribute('role', 'status');
+  bubble.setAttribute('aria-live', 'polite');
+
+  const body = document.createElement('span');
+  body.className = 'chibi-body';
+
+  const legsLayer = document.createElement('span');
+  legsLayer.className = 'chibi-part chibi-legs';
+  const legsImg = document.createElement('img');
+  legsImg.alt = '';
+  const jet = document.createElement('span');
+  jet.className = 'chibi-jet';
+  jet.setAttribute('aria-hidden', 'true');
+  legsLayer.append(legsImg, jet);
+
+  const torsoLayer = document.createElement('span');
+  torsoLayer.className = 'chibi-part chibi-torso';
+  const torsoImg = document.createElement('img');
+  torsoImg.alt = '';
+  const reactor = document.createElement('span');
+  reactor.className = 'chibi-reactor';
+  reactor.setAttribute('aria-hidden', 'true');
+  torsoLayer.append(torsoImg, reactor);
+
+  const headLayer = document.createElement('span');
+  headLayer.className = 'chibi-part chibi-head';
+  const headImg = document.createElement('img');
+  headImg.alt = 'Mascota Iron Man chibi';
+  const eyeL = document.createElement('span');
+  eyeL.className = 'chibi-eye l';
+  eyeL.setAttribute('aria-hidden', 'true');
+  const eyeR = document.createElement('span');
+  eyeR.className = 'chibi-eye r';
+  eyeR.setAttribute('aria-hidden', 'true');
+  headLayer.append(headImg, eyeL, eyeR);
+
+  body.append(legsLayer, torsoLayer, headLayer);
+  wrap.append(bubble, body);
+  document.body.append(wrap);
+
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const targetW = 280;
+      const targetH = Math.max(1, Math.round(img.naturalHeight * (targetW / img.naturalWidth)));
+      const c = document.createElement('canvas');
+      c.width = targetW;
+      c.height = targetH;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      const imgData = ctx.getImageData(0, 0, targetW, targetH);
+      const d = imgData.data;
+      const total = targetW * targetH;
+      const visited = new Uint8Array(total);
+      const removed = new Uint8Array(total);
+      const queue = new Int32Array(total);
+      let head = 0;
+      let tail = 0;
+
+      const isBg = (idx) => {
+        const p = idx * 4;
+        const r = d[p];
+        const g = d[p + 1];
+        const b = d[p + 2];
+        const min = Math.min(r, g, b);
+        const max = Math.max(r, g, b);
+        return min > 206 && max - min < 36;
+      };
+
+      const push = (idx) => {
+        if (visited[idx] || !isBg(idx)) return;
+        visited[idx] = 1;
+        removed[idx] = 1;
+        queue[tail++] = idx;
+      };
+
+      for (let x = 0; x < targetW; x++) {
+        push(x);
+        push((targetH - 1) * targetW + x);
+      }
+      for (let y = 1; y < targetH - 1; y++) {
+        push(y * targetW);
+        push(y * targetW + targetW - 1);
+      }
+
+      while (head < tail) {
+        const cur = queue[head++];
+        const x = cur % targetW;
+        const y = (cur - x) / targetW;
+        if (x > 0) push(cur - 1);
+        if (x + 1 < targetW) push(cur + 1);
+        if (y > 0) push(cur - targetW);
+        if (y + 1 < targetH) push(cur + targetW);
+      }
+
+      let minX = targetW;
+      let maxX = 0;
+      let minY = targetH;
+      let maxY = 0;
+
+      for (let y = 0; y < targetH; y++) {
+        for (let x = 0; x < targetW; x++) {
+          const idx = y * targetW + x;
+          const p = idx * 4;
+          if (removed[idx]) {
+            d[p + 3] = 0;
+          } else {
+            const nearRemoved =
+              (x > 0 && removed[idx - 1]) ||
+              (x + 1 < targetW && removed[idx + 1]) ||
+              (y > 0 && removed[idx - targetW]) ||
+              (y + 1 < targetH && removed[idx + targetW]);
+            if (nearRemoved) {
+              const lum = (d[p] + d[p + 1] + d[p + 2]) / 3;
+              if (lum > 185) {
+                d[p + 3] = Math.max(0, Math.round(255 * (1 - (lum - 185) / 70)));
+              }
+            }
+            if (d[p + 3] > 20) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+
+      const cw = maxX > minX ? maxX - minX + 1 : targetW;
+      const ch = maxY > minY ? maxY - minY + 1 : targetH;
+      const ox = maxX > minX ? minX : 0;
+      const oy = maxY > minY ? minY : 0;
+
+      const cropped = document.createElement('canvas');
+      cropped.width = cw;
+      cropped.height = ch;
+      const cctx = cropped.getContext('2d');
+      cctx.drawImage(c, ox, oy, cw, ch, 0, 0, cw, ch);
+      const baseData = cctx.getImageData(0, 0, cw, ch);
+
+      body.style.setProperty('--chibi-ratio', (cw / ch).toFixed(4));
+
+      const toPct = (rx, ry) => ({
+        x: (((rx * targetW - ox) / cw) * 100).toFixed(1),
+        y: (((ry * targetH - oy) / ch) * 100).toFixed(1),
+      });
+      const pEyeL = toPct(0.195, 0.278);
+      const pEyeR = toPct(0.465, 0.258);
+      const pArc = toPct(0.397, 0.445);
+
+      eyeL.style.left = `${pEyeL.x}%`;
+      eyeL.style.top = `${pEyeL.y}%`;
+      eyeL.style.transform = 'translate(-50%, -50%) rotate(8deg)';
+      eyeR.style.left = `${pEyeR.x}%`;
+      eyeR.style.top = `${pEyeR.y}%`;
+      eyeR.style.transform = 'translate(-50%, -50%) rotate(-9deg)';
+      reactor.style.left = `${pArc.x}%`;
+      reactor.style.top = `${pArc.y}%`;
+
+      const neckY = Math.round(ch * 0.365);
+      const waistY = Math.round(ch * 0.565);
+      const pad = 7;
+
+      const makeSlice = (weightFn) => {
+        const sc = document.createElement('canvas');
+        sc.width = cw;
+        sc.height = ch;
+        const sctx = sc.getContext('2d');
+        const out = sctx.createImageData(cw, ch);
+        const src = baseData.data;
+        const dst = out.data;
+        for (let y = 0; y < ch; y++) {
+          const w = weightFn(y);
+          if (w <= 0) continue;
+          const rowStart = y * cw * 4;
+          for (let x = 0; x < cw; x++) {
+            const p = rowStart + x * 4;
+            dst[p] = src[p];
+            dst[p + 1] = src[p + 1];
+            dst[p + 2] = src[p + 2];
+            dst[p + 3] = Math.round(src[p + 3] * w);
+          }
+        }
+        sctx.putImageData(out, 0, 0);
+        return sc.toDataURL('image/png');
+      };
+
+      const smooth = (t) => Math.max(0, Math.min(1, t));
+      headImg.src = makeSlice((y) => (y <= neckY - pad ? 1 : y >= neckY + pad ? 0 : smooth(1 - (y - (neckY - pad)) / (pad * 2))));
+      torsoImg.src = makeSlice((y) => {
+        const topW = y >= neckY + pad ? 1 : y <= neckY - pad ? 0 : smooth((y - (neckY - pad)) / (pad * 2));
+        const botW = y <= waistY - pad ? 1 : y >= waistY + pad ? 0 : smooth(1 - (y - (waistY - pad)) / (pad * 2));
+        return Math.min(topW, botW);
+      });
+      legsImg.src = makeSlice((y) => (y >= waistY + pad ? 1 : y <= waistY - pad ? 0 : smooth((y - (waistY - pad)) / (pad * 2))));
+
+      body.classList.add('ready');
+    } catch {
+      headImg.src = '/assets/aistudio/image_ab5e6d91.png';
+      body.classList.add('ready');
+    }
+  };
+  img.src = '/assets/aistudio/image_ab5e6d91.png';
+
+  const PHRASES = [
+    '¡Armadura lista para tu día, Romina!',
+    'Reactor Arc al 100%. Hoy será un gran día.',
+    'Modo vuelo activado. ¡A recorrer todo tu espacio!',
+    'Recuerda tomar agüita y descansar un poquito.',
+    'Tu espacio brilla más que el traje Mark 85.',
+  ];
+  let phraseIdx = 0;
+  let hideTimer = null;
+
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const getBounds = () => {
+    const bw = Math.max(46, wrap.offsetWidth || 54);
+    const bh = Math.max(76, wrap.offsetHeight || 110);
+    const pad = 18;
+    return {
+      minX: pad,
+      maxX: Math.max(pad, innerWidth - bw - pad),
+      minY: pad,
+      maxY: Math.max(pad, innerHeight - bh - pad),
+      bw,
+      bh,
+    };
+  };
+
+  let { maxX, maxY } = getBounds();
+  let x = Math.max(18, maxX - 54);
+  let y = Math.max(18, maxY - 12);
+  let vx = 0;
+  let vy = 0;
+  let tx = x;
+  let ty = y;
+  let facing = 1;
+  let hovered = false;
+  let pauseUntil = 0;
+  let boostUntil = 0;
+  let spinEnd = 0;
+  let lastSpark = 0;
+  let legPhase = 0;
+
+  const pickTarget = (farFromCurrent = false) => {
+    const b = getBounds();
+    let nx = b.minX + Math.random() * (b.maxX - b.minX);
+    let ny = b.minY + Math.random() * (b.maxY - b.minY);
+    if (farFromCurrent && b.maxX - b.minX > 120) {
+      for (let i = 0; i < 4; i++) {
+        const candX = b.minX + Math.random() * (b.maxX - b.minX);
+        const candY = b.minY + Math.random() * (b.maxY - b.minY);
+        if (Math.hypot(candX - x, candY - y) > Math.min(innerWidth, innerHeight) * 0.35) {
+          nx = candX;
+          ny = candY;
+          break;
+        }
+      }
+    }
+    tx = nx;
+    ty = ny;
+  };
+
+  const spawnSpark = (sx, sy, spread = 1) => {
+    if (reducedMotion || document.hidden) return;
+    const s = document.createElement('span');
+    s.className = 'chibi-spark';
+    const dx = (Math.random() - 0.5) * 28 * spread;
+    const dy = (14 + Math.random() * 20) * spread;
+    s.style.left = `${sx.toFixed(1)}px`;
+    s.style.top = `${sy.toFixed(1)}px`;
+    s.style.setProperty('--dx', `${dx.toFixed(1)}px`);
+    s.style.setProperty('--dy', `${dy.toFixed(1)}px`);
+    document.body.append(s);
+    setTimeout(() => s.remove(), 560);
+  };
+
+  const spawnRing = (rx, ry) => {
+    if (reducedMotion || document.hidden) return;
+    const r = document.createElement('span');
+    r.className = 'chibi-ring';
+    r.style.left = `${rx.toFixed(1)}px`;
+    r.style.top = `${ry.toFixed(1)}px`;
+    document.body.append(r);
+    setTimeout(() => r.remove(), 560);
+  };
+
+  const updateBubblePlacement = () => {
+    const b = getBounds();
+    bubble.classList.toggle('align-l', x < innerWidth * 0.45);
+    bubble.classList.toggle('flip-y', y < 120 && y < b.maxY - 60);
+  };
+
+  wrap.onmouseenter = () => {
+    hovered = true;
+  };
+  wrap.onmouseleave = () => {
+    hovered = false;
+  };
+
+  wrap.onclick = () => {
+    wrap.classList.remove('hop');
+    void wrap.offsetWidth;
+    wrap.classList.add('hop');
+    updateBubblePlacement();
+    bubble.textContent = PHRASES[phraseIdx % PHRASES.length];
+    phraseIdx += 1;
+    bubble.classList.add('show');
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => bubble.classList.remove('show'), 4200);
+
+    if (!reducedMotion) {
+      const b = getBounds();
+      spawnRing(x + b.bw * 0.5, y + b.bh * 0.55);
+      for (let i = 0; i < 7; i++) {
+        spawnSpark(x + b.bw * 0.5, y + b.bh - 4, 1.7);
+      }
+      const now = performance.now();
+      boostUntil = now + 1500;
+      spinEnd = now + 520;
+      pauseUntil = 0;
+      pickTarget(true);
+    }
+  };
+
+  if (!reducedMotion) {
+    setTimeout(() => pickTarget(true), 450);
+
+    addEventListener('resize', () => {
+      const b = getBounds();
+      x = Math.min(Math.max(x, b.minX), b.maxX);
+      y = Math.min(Math.max(y, b.minY), b.maxY);
+      tx = Math.min(Math.max(tx, b.minX), b.maxX);
+      ty = Math.min(Math.max(ty, b.minY), b.maxY);
+    });
+
+    let prevT = performance.now();
+    const tick = (t) => {
+      const dt = Math.min(34, Math.max(8, t - prevT)) / 16.667;
+      prevT = t;
+      const b = getBounds();
+
+      const dx = tx - x;
+      const dy = ty - y;
+      const dist = Math.hypot(dx, dy);
+
+      if (hovered) {
+        vx *= Math.pow(0.82, dt);
+        vy *= Math.pow(0.82, dt);
+      } else if (t < pauseUntil) {
+        vx *= Math.pow(0.88, dt);
+        vy *= Math.pow(0.88, dt);
+      } else if (dist < 22) {
+        pauseUntil = t + 900 + Math.random() * 1400;
+        if (Math.random() < 0.25) spinEnd = t + 500;
+        pickTarget(true);
+      } else {
+        const boosting = t < boostUntil;
+        const maxSpeed = boosting ? 4.5 : 2.4;
+        const desiredVx = (dx / dist) * maxSpeed;
+        const desiredVy = (dy / dist) * maxSpeed;
+        const steer = boosting ? 0.085 : 0.048;
+        vx += (desiredVx - vx) * steer * dt;
+        vy += (desiredVy - vy) * steer * dt;
+      }
+
+      x += vx * dt;
+      y += vy * dt;
+
+      if (x < b.minX) { x = b.minX; vx = Math.abs(vx) * 0.65; }
+      if (x > b.maxX) { x = b.maxX; vx = -Math.abs(vx) * 0.65; }
+      if (y < b.minY) { y = b.minY; vy = Math.abs(vy) * 0.65; }
+      if (y > b.maxY) { y = b.maxY; vy = -Math.abs(vy) * 0.65; }
+
+      const speed = Math.hypot(vx, vy);
+      const isFlying = speed > 0.35;
+      wrap.classList.toggle('flying', isFlying);
+
+      if (Math.abs(vx) > 0.16) {
+        facing = vx > 0 ? -1 : 1;
+      }
+
+      const hoverY = Math.sin(t * 0.005) * 6.5;
+      const tilt = Math.max(-18, Math.min(18, vx * 5.2));
+      const spinProgress = t < spinEnd ? 1 - (spinEnd - t) / 520 : 0;
+      const spinDeg = spinProgress > 0 ? Math.sin(spinProgress * Math.PI * 0.5) * 360 * -facing : 0;
+
+      legPhase += dt * (isFlying ? 0.22 : 0.08);
+      const legKick = isFlying
+        ? Math.min(18, speed * 5.2) + Math.sin(legPhase) * 4.5
+        : Math.sin(legPhase) * 3.5;
+      legsLayer.style.transform = `rotate(${legKick.toFixed(1)}deg)`;
+
+      const stretchY = isFlying ? 1 + Math.min(0.05, speed * 0.012) : 1 + Math.sin(t * 0.005) * 0.018;
+      const stretchX = 2 - stretchY;
+
+      wrap.style.transform = `translate3d(${x.toFixed(1)}px, ${(y + hoverY).toFixed(1)}px, 0)`;
+      body.style.transform = `rotate(${(tilt + spinDeg).toFixed(1)}deg) scaleX(${(facing * stretchX).toFixed(3)}) scaleY(${stretchY.toFixed(3)})`;
+      updateBubblePlacement();
+
+      if (isFlying && t - lastSpark > (t < boostUntil ? 50 : 105)) {
+        lastSpark = t;
+        spawnSpark(x + b.bw * 0.5, y + hoverY + b.bh - 6, t < boostUntil ? 1.35 : 0.95);
+      }
+
+      requestAnimationFrame(tick);
+    };
+
+    requestAnimationFrame(tick);
+  }
+}
+
 export function initEffects() {
   initParticles();
   buildIcons();
@@ -415,6 +932,8 @@ export function initEffects() {
   musicCtrl = initMusic();
   initYtm();
   initAssistant();
+  initIronCursor();
+  initIronChibi();
 }
 
 export function syncEffects(user) {

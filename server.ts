@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -29,6 +30,11 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: '5mb' }));
+
+app.use((_req, res, next) => {
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  next();
+});
 
 // Block direct HTTP access to server/config source files
 app.use((req, res, next) => {
@@ -406,7 +412,11 @@ app.delete('/api/notes/:id', requireAuth, async (req: AuthRequest, res) => {
 
 /* ---------- Asistente virtual (Gemini) ---------- */
 function getAI() {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = (
+    process.env.GEMINI_API_KEY ||
+    process.env.API_KEY ||
+    process.env.GOOGLE_API_KEY
+  )?.trim();
   if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
