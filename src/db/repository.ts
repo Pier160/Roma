@@ -1,6 +1,6 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, hasSqlConfig } from './index.ts';
-import { calendarEvents, journalEntries, personalItems, photos } from './schema.ts';
+import { calendarEvents, journalEntries, personalItems, photos, siteSettings } from './schema.ts';
 
 function sanitizeId(raw: string): number | null {
   const n = Number(raw);
@@ -53,6 +53,8 @@ const mockPersonalItems: Array<{
   status: string;
   createdAt: Date;
 }> = [];
+
+const mockSiteSettings = new Map<string, string>();
 
 /* ---------- Calendar Events ---------- */
 export async function listCalendarEvents(userId: number) {
@@ -515,4 +517,48 @@ export async function deletePersonalItem(userId: number, rawId: string) {
     console.error('Database query failed in deletePersonalItem:', error);
     throw new Error('No se pudo eliminar la nota.', { cause: error });
   }
+}
+
+/* ---------- Site Settings (Portada compartida y estado DB) ---------- */
+export async function getSiteSetting(key: string): Promise<string | null> {
+  if (!hasSqlConfig) {
+    return mockSiteSettings.get(key) ?? null;
+  }
+  try {
+    const [row] = await db
+      .select({ value: siteSettings.value })
+      .from(siteSettings)
+      .where(eq(siteSettings.key, key));
+    return row?.value ?? null;
+  } catch (error) {
+    console.error('Database query failed in getSiteSetting:', error);
+    throw new Error('No se pudo consultar la configuración.', { cause: error });
+  }
+}
+
+export async function setSiteSetting(key: string, value: string): Promise<void> {
+  if (!hasSqlConfig) {
+    mockSiteSettings.set(key, value);
+    return;
+  }
+  try {
+    await db
+      .insert(siteSettings)
+      .values({ key, value, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: siteSettings.key,
+        set: { value, updatedAt: new Date() },
+      });
+  } catch (error) {
+    console.error('Database query failed in setSiteSetting:', error);
+    throw new Error('No se pudo guardar la configuración.', { cause: error });
+  }
+}
+
+export async function checkDatabaseConnection(): Promise<{ connected: boolean; mode: 'cloudsql' | 'memory' }> {
+  if (!hasSqlConfig) {
+    return { connected: false, mode: 'memory' };
+  }
+  await db.execute(sql`SELECT 1`);
+  return { connected: true, mode: 'cloudsql' };
 }

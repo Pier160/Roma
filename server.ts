@@ -21,6 +21,9 @@ import {
   createPersonalItem,
   updatePersonalItem,
   deletePersonalItem,
+  getSiteSetting,
+  setSiteSetting,
+  checkDatabaseConnection,
 } from './src/db/repository.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -121,6 +124,38 @@ const mapNote = (r: any) => ({
   description: r.description,
   status: r.status,
   created_at: r.createdAt,
+});
+
+/* ---------- Salud y portada compartida ---------- */
+app.get('/api/health', async (_req, res) => {
+  try {
+    const status = await checkDatabaseConnection();
+    res.json({ ok: true, ...status });
+  } catch {
+    res.status(503).json({ ok: false, connected: false });
+  }
+});
+
+app.get('/api/portrait', async (_req, res) => {
+  try {
+    const imageData = await getSiteSetting('landing_portrait');
+    res.json({ imageData: imageData || null });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Error al cargar la portada.' });
+  }
+});
+
+app.put('/api/portrait', requireAuth, async (req: AuthRequest, res) => {
+  const imageData = validImageData(req.body?.imageData);
+  if (!imageData) {
+    return res.status(400).json({ error: 'Imagen válida (JPG, PNG o WebP) es obligatoria.' });
+  }
+  try {
+    await setSiteSetting('landing_portrait', imageData);
+    res.json({ imageData });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Error al guardar la portada.' });
+  }
 });
 
 /* ---------- Sesión actual ---------- */

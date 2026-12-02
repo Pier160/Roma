@@ -1,5 +1,5 @@
 import { ALBUMS } from '../config.js';
-import { $, db, esc, shrinkImage } from '../state/store.js';
+import { $, db, esc, savePortrait, shrinkImage } from '../state/store.js';
 import { I } from '../ui/icons.js';
 import { confirmDialog, form } from '../ui/modal.js';
 
@@ -90,7 +90,9 @@ export async function renderGaleria(el, options = {}) {
         <h2>${esc(p.title)}</h2>
         <p class="meta" style="color:#ddd">${esc([p.taken_on, p.album].filter(Boolean).join(' · '))}</p>
         <p style="margin:0">${esc(p.caption || '')}</p>
-        <div class="row" style="justify-content:flex-start;margin:0">
+        <p class="meta" id="lb-status" style="margin:0;color:#8ee4af;min-height:1.2em"></p>
+        <div class="row" style="justify-content:flex-start;margin:0;flex-wrap:wrap">
+          <button type="button" class="btn2" data-q="cover" style="color:#fff">Usar como portada</button>
           <button type="button" class="btn2" data-q="e" style="color:#fff">Editar</button>
           <button type="button" class="btn2" data-q="d" style="color:#fff">Eliminar</button>
           <button type="button" class="btn2" data-q="c" style="color:#fff">Cerrar</button>
@@ -128,6 +130,20 @@ export async function renderGaleria(el, options = {}) {
       } else if (q === 'next' && idx < list.length - 1) {
         idx += 1;
         draw();
+      } else if (q === 'cover') {
+        const st = o.querySelector('#lb-status');
+        if (btn) btn.disabled = true;
+        try {
+          await savePortrait(p.path);
+          if (st) st.textContent = 'Portada guardada en la base de datos.';
+        } catch (x) {
+          if (st) {
+            st.style.color = '#ffb3b3';
+            st.textContent = x.message || 'No se pudo actualizar la portada.';
+          }
+        } finally {
+          if (btn) btn.disabled = false;
+        }
       } else if (q === 'e') {
         cleanup();
         form(
@@ -187,9 +203,9 @@ export async function renderGaleria(el, options = {}) {
       e.target.value = '';
       return setErr('Formato no válido: usa JPG, PNG o WebP.');
     }
-    if (f.size > 5 * 1024 * 1024) {
+    if (f.size > 20 * 1024 * 1024) {
       e.target.value = '';
-      return setErr('La imagen supera los 5 MB.');
+      return setErr('La imagen supera los 20 MB.');
     }
     file = f;
     $('#gn', el).textContent = f.name;

@@ -62,6 +62,12 @@ export const personalItems = pgTable('personal_items', {
   createdAt: timestamp('created_at').defaultNow(),
 });
 
+export const siteSettings = pgTable('site_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});
+
 export const usersRelations = relations(users, ({ many }) => ({
   calendarEvents: many(calendarEvents),
   journalEntries: many(journalEntries),

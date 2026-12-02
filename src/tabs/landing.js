@@ -1,5 +1,5 @@
 import { CFG } from '../config.js';
-import { $, esc, login, ls, shrinkImage } from '../state/store.js';
+import { $, esc, fetchPortrait, login, ls, savePortrait, shrinkImage } from '../state/store.js';
 import { I } from '../ui/icons.js';
 import { tgBtn } from '../ui/theme.js';
 
@@ -31,15 +31,28 @@ function setupPortrait() {
     }
     try {
       const dataUrl = await shrinkImage(f);
-      if (!ls.set('portada', dataUrl)) throw new Error('Sin espacio');
       show(dataUrl);
+      const res = await savePortrait(dataUrl);
+      if (!res.synced) {
+        pe.style.color = 'var(--muted)';
+        pe.textContent = 'Vista previa local lista. Haz clic en "Ingresar" para guardarla en la nube y verla en todos tus dispositivos.';
+      }
     } catch {
+      pe.style.color = '';
       pe.textContent = 'No se pudo guardar la imagen.';
     }
   };
 
   chg.onclick = () => pi.click();
   show(CFG.photo || ls.get('portada', ''));
+
+  if (!CFG.photo) {
+    fetchPortrait().then((remote) => {
+      if (remote && !ls.get('portada_pending', false)) {
+        show(remote);
+      }
+    });
+  }
 }
 
 export function renderLanding() {

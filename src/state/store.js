@@ -75,6 +75,54 @@ let currentUser = null;
 
 export const getUser = () => currentUser;
 
+export async function fetchPortrait() {
+  try {
+    const res = await fetch('/api/portrait');
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.imageData) {
+      ls.set('portada', data.imageData);
+      ls.set('portada_pending', false);
+      return data.imageData;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function savePortrait(imageData) {
+  ls.set('portada', imageData);
+  if (!auth.currentUser) {
+    ls.set('portada_pending', true);
+    return { synced: false };
+  }
+  await apiFetch('/api/portrait', {
+    method: 'PUT',
+    body: JSON.stringify({ imageData }),
+  });
+  ls.set('portada_pending', false);
+  return { synced: true };
+}
+
+async function syncPendingPortrait() {
+  if (!auth.currentUser || !ls.get('portada_pending', false)) return;
+  const pending = ls.get('portada', '');
+  if (!pending) {
+    ls.set('portada_pending', false);
+    return;
+  }
+  try {
+    await apiFetch('/api/portrait', {
+      method: 'PUT',
+      body: JSON.stringify({ imageData: pending }),
+    });
+    ls.set('portada_pending', false);
+  } catch {
+    // Keep pending flag if sync fails temporarily
+  }
+}
+
 export function initAuth(onChange) {
   return new Promise((resolve) => {
     let settled = false;
@@ -88,6 +136,7 @@ export function initAuth(onChange) {
         : null;
       const changed = (next?.uid || null) !== (currentUser?.uid || null);
       currentUser = next;
+      if (fbUser) syncPendingPortrait();
       if (!settled) {
         settled = true;
         resolve(currentUser);
@@ -103,6 +152,7 @@ export async function login() {
   try {
     await signInWithPopup(auth, googleAuthProvider);
     await apiFetch('/api/me');
+    await syncPendingPortrait();
   } catch (err) {
     if (err?.code === 'auth/popup-closed-by-user') {
       throw new Error('Inicio de sesión cancelado.');
