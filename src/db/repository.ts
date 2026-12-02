@@ -1,5 +1,5 @@
 import { and, desc, eq } from 'drizzle-orm';
-import { db } from './index.ts';
+import { db, hasSqlConfig } from './index.ts';
 import { calendarEvents, journalEntries, personalItems, photos } from './schema.ts';
 
 function sanitizeId(raw: string): number | null {
@@ -7,8 +7,60 @@ function sanitizeId(raw: string): number | null {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
+/* ---------- In-memory fallback store (when Cloud SQL is not configured) ---------- */
+let nextMockId = 1;
+const mockCalendar: Array<{
+  id: number;
+  userId: number;
+  title: string;
+  eventDate: string;
+  eventTime: string | null;
+  category: string;
+  description: string | null;
+  status: string;
+  createdAt: Date;
+}> = [];
+
+const mockJournal: Array<{
+  id: number;
+  userId: number;
+  title: string;
+  entryDate: string;
+  mood: string;
+  content: string;
+  isFavorite: boolean;
+  createdAt: Date;
+}> = [];
+
+const mockPhotos: Array<{
+  id: number;
+  userId: number;
+  title: string;
+  takenOn: string | null;
+  album: string;
+  caption: string | null;
+  imageData: string;
+  createdAt: Date;
+}> = [];
+
+const mockPersonalItems: Array<{
+  id: number;
+  userId: number;
+  title: string;
+  category: string;
+  url: string | null;
+  description: string | null;
+  status: string;
+  createdAt: Date;
+}> = [];
+
 /* ---------- Calendar Events ---------- */
 export async function listCalendarEvents(userId: number) {
+  if (!hasSqlConfig) {
+    return mockCalendar
+      .filter((r) => r.userId === userId)
+      .sort((a, b) => b.eventDate.localeCompare(a.eventDate) || b.id - a.id);
+  }
   try {
     return await db
       .select()
@@ -32,6 +84,21 @@ export async function createCalendarEvent(
     status: string;
   }
 ) {
+  if (!hasSqlConfig) {
+    const row = {
+      id: nextMockId++,
+      userId,
+      title: data.title,
+      eventDate: data.eventDate,
+      eventTime: data.eventTime ?? null,
+      category: data.category,
+      description: data.description ?? null,
+      status: data.status,
+      createdAt: new Date(),
+    };
+    mockCalendar.push(row);
+    return row;
+  }
   try {
     const [row] = await db
       .insert(calendarEvents)
@@ -66,6 +133,12 @@ export async function updateCalendarEvent(
 ) {
   const id = sanitizeId(rawId);
   if (!id) return null;
+  if (!hasSqlConfig) {
+    const row = mockCalendar.find((r) => r.id === id && r.userId === userId);
+    if (!row) return null;
+    Object.assign(row, patch);
+    return row;
+  }
   try {
     const [row] = await db
       .update(calendarEvents)
@@ -82,6 +155,12 @@ export async function updateCalendarEvent(
 export async function deleteCalendarEvent(userId: number, rawId: string) {
   const id = sanitizeId(rawId);
   if (!id) return false;
+  if (!hasSqlConfig) {
+    const idx = mockCalendar.findIndex((r) => r.id === id && r.userId === userId);
+    if (idx === -1) return false;
+    mockCalendar.splice(idx, 1);
+    return true;
+  }
   try {
     const deleted = await db
       .delete(calendarEvents)
@@ -96,6 +175,11 @@ export async function deleteCalendarEvent(userId: number, rawId: string) {
 
 /* ---------- Journal Entries ---------- */
 export async function listJournalEntries(userId: number) {
+  if (!hasSqlConfig) {
+    return mockJournal
+      .filter((r) => r.userId === userId)
+      .sort((a, b) => b.entryDate.localeCompare(a.entryDate) || b.id - a.id);
+  }
   try {
     return await db
       .select()
@@ -118,6 +202,20 @@ export async function createJournalEntry(
     isFavorite: boolean;
   }
 ) {
+  if (!hasSqlConfig) {
+    const row = {
+      id: nextMockId++,
+      userId,
+      title: data.title,
+      entryDate: data.entryDate,
+      mood: data.mood,
+      content: data.content,
+      isFavorite: data.isFavorite,
+      createdAt: new Date(),
+    };
+    mockJournal.push(row);
+    return row;
+  }
   try {
     const [row] = await db
       .insert(journalEntries)
@@ -150,6 +248,12 @@ export async function updateJournalEntry(
 ) {
   const id = sanitizeId(rawId);
   if (!id) return null;
+  if (!hasSqlConfig) {
+    const row = mockJournal.find((r) => r.id === id && r.userId === userId);
+    if (!row) return null;
+    Object.assign(row, patch);
+    return row;
+  }
   try {
     const [row] = await db
       .update(journalEntries)
@@ -166,6 +270,12 @@ export async function updateJournalEntry(
 export async function deleteJournalEntry(userId: number, rawId: string) {
   const id = sanitizeId(rawId);
   if (!id) return false;
+  if (!hasSqlConfig) {
+    const idx = mockJournal.findIndex((r) => r.id === id && r.userId === userId);
+    if (idx === -1) return false;
+    mockJournal.splice(idx, 1);
+    return true;
+  }
   try {
     const deleted = await db
       .delete(journalEntries)
@@ -180,6 +290,11 @@ export async function deleteJournalEntry(userId: number, rawId: string) {
 
 /* ---------- Photos ---------- */
 export async function listPhotos(userId: number) {
+  if (!hasSqlConfig) {
+    return mockPhotos
+      .filter((r) => r.userId === userId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id);
+  }
   try {
     return await db
       .select()
@@ -202,6 +317,20 @@ export async function createPhoto(
     imageData: string;
   }
 ) {
+  if (!hasSqlConfig) {
+    const row = {
+      id: nextMockId++,
+      userId,
+      title: data.title,
+      takenOn: data.takenOn ?? null,
+      album: data.album,
+      caption: data.caption ?? null,
+      imageData: data.imageData,
+      createdAt: new Date(),
+    };
+    mockPhotos.push(row);
+    return row;
+  }
   try {
     const [row] = await db
       .insert(photos)
@@ -233,6 +362,12 @@ export async function updatePhoto(
 ) {
   const id = sanitizeId(rawId);
   if (!id) return null;
+  if (!hasSqlConfig) {
+    const row = mockPhotos.find((r) => r.id === id && r.userId === userId);
+    if (!row) return null;
+    Object.assign(row, patch);
+    return row;
+  }
   try {
     const [row] = await db
       .update(photos)
@@ -249,6 +384,12 @@ export async function updatePhoto(
 export async function deletePhoto(userId: number, rawId: string) {
   const id = sanitizeId(rawId);
   if (!id) return false;
+  if (!hasSqlConfig) {
+    const idx = mockPhotos.findIndex((r) => r.id === id && r.userId === userId);
+    if (idx === -1) return false;
+    mockPhotos.splice(idx, 1);
+    return true;
+  }
   try {
     const deleted = await db
       .delete(photos)
@@ -263,6 +404,11 @@ export async function deletePhoto(userId: number, rawId: string) {
 
 /* ---------- Personal Items ---------- */
 export async function listPersonalItems(userId: number) {
+  if (!hasSqlConfig) {
+    return mockPersonalItems
+      .filter((r) => r.userId === userId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id);
+  }
   try {
     return await db
       .select()
@@ -285,6 +431,20 @@ export async function createPersonalItem(
     status: string;
   }
 ) {
+  if (!hasSqlConfig) {
+    const row = {
+      id: nextMockId++,
+      userId,
+      title: data.title,
+      category: data.category,
+      url: data.url ?? null,
+      description: data.description ?? null,
+      status: data.status,
+      createdAt: new Date(),
+    };
+    mockPersonalItems.push(row);
+    return row;
+  }
   try {
     const [row] = await db
       .insert(personalItems)
@@ -317,6 +477,12 @@ export async function updatePersonalItem(
 ) {
   const id = sanitizeId(rawId);
   if (!id) return null;
+  if (!hasSqlConfig) {
+    const row = mockPersonalItems.find((r) => r.id === id && r.userId === userId);
+    if (!row) return null;
+    Object.assign(row, patch);
+    return row;
+  }
   try {
     const [row] = await db
       .update(personalItems)
@@ -333,6 +499,12 @@ export async function updatePersonalItem(
 export async function deletePersonalItem(userId: number, rawId: string) {
   const id = sanitizeId(rawId);
   if (!id) return false;
+  if (!hasSqlConfig) {
+    const idx = mockPersonalItems.findIndex((r) => r.id === id && r.userId === userId);
+    if (idx === -1) return false;
+    mockPersonalItems.splice(idx, 1);
+    return true;
+  }
   try {
     const deleted = await db
       .delete(personalItems)
