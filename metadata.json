@@ -1,0 +1,8 @@
+{
+  "name": "El espacio de Romina",
+  "description": "Un rincón personal con calendario, diario, galería de fotos y notas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
