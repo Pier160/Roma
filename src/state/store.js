@@ -1,5 +1,19 @@
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { auth, googleAuthProvider } from '../lib/firebase.ts';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { auth, firestore, googleAuthProvider } from '../lib/firebase.ts';
 
 export const $ = (s, root = document) => root.querySelector(s);
 
@@ -51,14 +65,26 @@ export const shrinkImage = (file) =>
     const img = new Image();
     img.onload = () => {
       try {
-        const scale = Math.min(1, 900 / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
-      } catch {
-        reject(new Error('No se pudo procesar la imagen.'));
+        let maxSide = 850;
+        let quality = 0.8;
+        let dataUrl = '';
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+          if (dataUrl.length <= 700000) break;
+          quality = Math.max(0.5, quality - 0.1);
+          maxSide = Math.round(maxSide * 0.82);
+        }
+        if (dataUrl.length > 820000) {
+          throw new Error('La imagen es demasiado pesada incluso comprimida.');
+        }
+        resolve(dataUrl);
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error('No se pudo procesar la imagen.'));
       } finally {
         URL.revokeObjectURL(url);
       }
@@ -70,39 +96,107 @@ export const shrinkImage = (file) =>
     img.src = url;
   });
 
+/* ---------- Manejo estructurado de errores Firestore ---------- */
+const OperationType = {
+  CREATE: 'create',
+  UPDATE: 'update',
+  DELETE: 'delete',
+  LIST: 'list',
+  GET: 'get',
+  WRITE: 'write',
+};
+
+function handleFirestoreError(error, operationType, path) {
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid ?? null,
+      email: auth.currentUser?.email ?? null,
+      emailVerified: auth.currentUser?.emailVerified ?? null,
+      isAnonymous: auth.currentUser?.isAnonymous ?? null,
+      tenantId: auth.currentUser?.tenantId ?? null,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
 /* ---------- Autenticación (Firebase Google Sign-In) ---------- */
 let currentUser = null;
 
 export const getUser = () => currentUser;
 
-export async function fetchPortrait() {
+async function syncUserProfile(fbUser) {
+  if (!fbUser) return;
+  const path = `user_profiles/${fbUser.uid}`;
   try {
-    const res = await fetch('/api/portrait');
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data?.imageData) {
-      ls.set('portada', data.imageData);
+    const ref = doc(firestore, 'user_profiles', fbUser.uid);
+    const snap = await getDoc(ref);
+    const email = String(fbUser.email || '').slice(0, 320);
+    const displayName = String(fbUser.displayName || '').trim().slice(0, 120);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        uid: fbUser.uid,
+        email,
+        ...(displayName ? { displayName } : {}),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        email,
+        ...(displayName ? { displayName } : { displayName: deleteField() }),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchPortrait() {
+  const path = 'site_settings/landing_portrait';
+  try {
+    const snap = await getDoc(doc(firestore, 'site_settings', 'landing_portrait'));
+    const imageData = snap.exists() ? snap.data()?.imageData : null;
+    if (imageData) {
+      ls.set('portada', imageData);
       ls.set('portada_pending', false);
-      return data.imageData;
+      return imageData;
     }
     return null;
-  } catch {
+  } catch (error) {
+    console.warn('No se pudo obtener la portada remota:', error);
     return null;
   }
 }
 
 export async function savePortrait(imageData) {
   ls.set('portada', imageData);
-  if (!auth.currentUser) {
+  const fbUser = auth.currentUser;
+  if (!fbUser) {
     ls.set('portada_pending', true);
     return { synced: false };
   }
-  await apiFetch('/api/portrait', {
-    method: 'PUT',
-    body: JSON.stringify({ imageData }),
-  });
-  ls.set('portada_pending', false);
-  return { synced: true };
+  const path = 'site_settings/landing_portrait';
+  try {
+    await setDoc(doc(firestore, 'site_settings', 'landing_portrait'), {
+      imageData,
+      updatedBy: fbUser.uid,
+      updatedAt: serverTimestamp(),
+    });
+    ls.set('portada_pending', false);
+    return { synced: true };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
 }
 
 async function syncPendingPortrait() {
@@ -113,11 +207,7 @@ async function syncPendingPortrait() {
     return;
   }
   try {
-    await apiFetch('/api/portrait', {
-      method: 'PUT',
-      body: JSON.stringify({ imageData: pending }),
-    });
-    ls.set('portada_pending', false);
+    await savePortrait(pending);
   } catch {
     // Keep pending flag if sync fails temporarily
   }
@@ -136,7 +226,10 @@ export function initAuth(onChange) {
         : null;
       const changed = (next?.uid || null) !== (currentUser?.uid || null);
       currentUser = next;
-      if (fbUser) syncPendingPortrait();
+      if (fbUser) {
+        syncUserProfile(fbUser).catch(() => {});
+        syncPendingPortrait();
+      }
       if (!settled) {
         settled = true;
         resolve(currentUser);
@@ -150,8 +243,8 @@ export function initAuth(onChange) {
 
 export async function login() {
   try {
-    await signInWithPopup(auth, googleAuthProvider);
-    await apiFetch('/api/me');
+    const cred = await signInWithPopup(auth, googleAuthProvider);
+    await syncUserProfile(cred.user);
     await syncPendingPortrait();
   } catch (err) {
     if (err?.code === 'auth/popup-closed-by-user') {
@@ -172,70 +265,255 @@ export async function logout() {
   location.hash = '';
 }
 
-/* ---------- Llamadas autenticadas al backend (Cloud SQL) ---------- */
-export async function apiFetch(path, opts = {}) {
-  const fbUser = auth.currentUser;
-  if (!fbUser) {
-    throw new Error('Debes iniciar sesión para continuar.');
-  }
-  const token = await fbUser.getIdToken();
-  const headers = {
-    ...(opts.headers || {}),
-    Authorization: `Bearer ${token}`,
+/* ---------- Persistencia en Firebase Firestore ---------- */
+const VALID_TABLES = new Set(['calendar_events', 'journal_entries', 'photos', 'personal_items']);
+
+const cleanStr = (v, max = 5000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
+const toIsoVal = (v) => {
+  if (!v) return '';
+  if (typeof v?.toDate === 'function') return v.toDate().toISOString();
+  return String(v);
+};
+
+function mapDocSnapshot(snap) {
+  const data = snap.data() || {};
+  return {
+    ...data,
+    id: snap.id,
+    created_at: toIsoVal(data.created_at),
+    updated_at: toIsoVal(data.updated_at),
   };
-  if (opts.body && !headers['Content-Type']) {
-    headers['Content-Type'] = 'application/json';
-  }
-  const res = await fetch(path, { ...opts, headers });
-  if (res.status === 204) return null;
-  const raw = await res.text();
-  let data = null;
-  try {
-    data = raw ? JSON.parse(raw) : null;
-  } catch {
-    data = null;
-  }
-  if (!res.ok) {
-    throw new Error(data?.error || `Error del servidor (${res.status}).`);
-  }
-  return data;
 }
 
-const ROUTES = {
-  calendar_events: '/api/calendar',
-  journal_entries: '/api/journal',
-  photos: '/api/photos',
-  personal_items: '/api/notes',
-};
+function buildCreatePayload(table, row, uid) {
+  if (table === 'calendar_events') {
+    const title = cleanStr(row.title, 200);
+    const eventDate = cleanStr(row.event_date, 10);
+    if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) {
+      throw new Error('Título y fecha válida (YYYY-MM-DD) son obligatorios.');
+    }
+    const eventTime = cleanStr(row.event_time, 20);
+    const description = cleanStr(row.description, 4000);
+    return {
+      ownerId: uid,
+      title,
+      event_date: eventDate,
+      ...(eventTime ? { event_time: eventTime } : {}),
+      category: cleanStr(row.category, 40) || 'Lo que pasará',
+      ...(description ? { description } : {}),
+      status: cleanStr(row.status, 20) || 'pendiente',
+      created_at: serverTimestamp(),
+      updated_at: serverTimestamp(),
+    };
+  }
+
+  if (table === 'journal_entries') {
+    const title = cleanStr(row.title, 200);
+    const entryDate = cleanStr(row.entry_date, 10);
+    const content = cleanStr(row.content, 40000);
+    if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(entryDate) || !content) {
+      throw new Error('Título, fecha válida y contenido son obligatorios.');
+    }
+    return {
+      ownerId: uid,
+      title,
+      entry_date: entryDate,
+      mood: cleanStr(row.mood, 30) || 'Tranquila',
+      content,
+      is_favorite: Boolean(row.is_favorite),
+      created_at: serverTimestamp(),
+      updated_at: serverTimestamp(),
+    };
+  }
+
+  if (table === 'photos') {
+    const title = cleanStr(row.title, 200);
+    const path = cleanStr(row.path, 850000);
+    if (!title || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(path)) {
+      throw new Error('Título e imagen válida (JPG, PNG o WebP) son obligatorios.');
+    }
+    const takenOn = cleanStr(row.taken_on, 10);
+    const caption = cleanStr(row.caption, 1000);
+    return {
+      ownerId: uid,
+      title,
+      ...(takenOn && /^\d{4}-\d{2}-\d{2}$/.test(takenOn) ? { taken_on: takenOn } : {}),
+      album: cleanStr(row.album, 40) || 'Día a día',
+      ...(caption ? { caption } : {}),
+      path,
+      created_at: serverTimestamp(),
+      updated_at: serverTimestamp(),
+    };
+  }
+
+  if (table === 'personal_items') {
+    const title = cleanStr(row.title, 200);
+    if (!title) throw new Error('El título es obligatorio.');
+    const url = cleanStr(row.url, 1000);
+    if (url && !/^https?:\/\/.+/i.test(url)) {
+      throw new Error('El enlace debe comenzar con http:// o https://.');
+    }
+    const description = cleanStr(row.description, 4000);
+    return {
+      ownerId: uid,
+      title,
+      category: cleanStr(row.category, 40) || 'Nota rápida',
+      ...(url ? { url } : {}),
+      ...(description ? { description } : {}),
+      status: cleanStr(row.status, 20) || 'pendiente',
+      created_at: serverTimestamp(),
+      updated_at: serverTimestamp(),
+    };
+  }
+
+  throw new Error(`Tabla no soportada: ${table}`);
+}
+
+function buildUpdatePayload(table, row) {
+  const patch = { updated_at: serverTimestamp() };
+
+  if (table === 'calendar_events') {
+    if (row.title !== undefined) {
+      const t = cleanStr(row.title, 200);
+      if (!t) throw new Error('El título no puede estar vacío.');
+      patch.title = t;
+    }
+    if (row.event_date !== undefined) {
+      const d = cleanStr(row.event_date, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('Fecha inválida.');
+      patch.event_date = d;
+    }
+    if (row.event_time !== undefined) {
+      const v = cleanStr(row.event_time, 20);
+      patch.event_time = v || deleteField();
+    }
+    if (row.category !== undefined) patch.category = cleanStr(row.category, 40) || 'Lo que pasará';
+    if (row.description !== undefined) {
+      const v = cleanStr(row.description, 4000);
+      patch.description = v || deleteField();
+    }
+    if (row.status !== undefined) patch.status = cleanStr(row.status, 20) || 'pendiente';
+    return patch;
+  }
+
+  if (table === 'journal_entries') {
+    if (row.title !== undefined) {
+      const t = cleanStr(row.title, 200);
+      if (!t) throw new Error('El título no puede estar vacío.');
+      patch.title = t;
+    }
+    if (row.entry_date !== undefined) {
+      const d = cleanStr(row.entry_date, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('Fecha inválida.');
+      patch.entry_date = d;
+    }
+    if (row.mood !== undefined) patch.mood = cleanStr(row.mood, 30) || 'Tranquila';
+    if (row.content !== undefined) {
+      const c = cleanStr(row.content, 40000);
+      if (!c) throw new Error('El contenido no puede estar vacío.');
+      patch.content = c;
+    }
+    if (row.is_favorite !== undefined) patch.is_favorite = Boolean(row.is_favorite);
+    return patch;
+  }
+
+  if (table === 'photos') {
+    if (row.title !== undefined) {
+      const t = cleanStr(row.title, 200);
+      if (!t) throw new Error('El título no puede estar vacío.');
+      patch.title = t;
+    }
+    if (row.taken_on !== undefined) {
+      const d = cleanStr(row.taken_on, 10);
+      patch.taken_on = d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : deleteField();
+    }
+    if (row.album !== undefined) patch.album = cleanStr(row.album, 40) || 'Día a día';
+    if (row.caption !== undefined) {
+      const c = cleanStr(row.caption, 1000);
+      patch.caption = c || deleteField();
+    }
+    return patch;
+  }
+
+  if (table === 'personal_items') {
+    if (row.title !== undefined) {
+      const t = cleanStr(row.title, 200);
+      if (!t) throw new Error('El título no puede estar vacío.');
+      patch.title = t;
+    }
+    if (row.category !== undefined) patch.category = cleanStr(row.category, 40) || 'Nota rápida';
+    if (row.url !== undefined) {
+      const u = cleanStr(row.url, 1000);
+      if (u && !/^https?:\/\/.+/i.test(u)) {
+        throw new Error('El enlace debe comenzar con http:// o https://.');
+      }
+      patch.url = u || deleteField();
+    }
+    if (row.description !== undefined) {
+      const d = cleanStr(row.description, 4000);
+      patch.description = d || deleteField();
+    }
+    if (row.status !== undefined) patch.status = cleanStr(row.status, 20) || 'pendiente';
+    return patch;
+  }
+
+  throw new Error(`Tabla no soportada: ${table}`);
+}
 
 export const db = {
   async list(table, order) {
-    const endpoint = ROUTES[table];
-    if (!endpoint) throw new Error(`Tabla no soportada: ${table}`);
-    const rows = (await apiFetch(endpoint)) || [];
-    if (!order) return rows;
-    return [...rows].sort((a, b) => String(b[order] || '').localeCompare(String(a[order] || '')));
-  },
-  async save(table, row) {
-    const endpoint = ROUTES[table];
-    if (!endpoint) throw new Error(`Tabla no soportada: ${table}`);
-    const { id, ...payload } = row;
-    if (id) {
-      return apiFetch(`${endpoint}/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      });
+    if (!VALID_TABLES.has(table)) throw new Error(`Tabla no soportada: ${table}`);
+    const fbUser = auth.currentUser;
+    if (!fbUser) throw new Error('Debes iniciar sesión para continuar.');
+    try {
+      const q = query(collection(firestore, table), where('ownerId', '==', fbUser.uid));
+      const snap = await getDocs(q);
+      const rows = snap.docs.map(mapDocSnapshot);
+      if (!order) return rows;
+      return [...rows].sort((a, b) => String(b[order] || '').localeCompare(String(a[order] || '')));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, table);
     }
-    return apiFetch(endpoint, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
   },
+
+  async save(table, row) {
+    if (!VALID_TABLES.has(table)) throw new Error(`Tabla no soportada: ${table}`);
+    const fbUser = auth.currentUser;
+    if (!fbUser) throw new Error('Debes iniciar sesión para continuar.');
+    const { id, ...rest } = row || {};
+    if (id) {
+      const path = `${table}/${id}`;
+      const patch = buildUpdatePayload(table, rest);
+      try {
+        const ref = doc(firestore, table, String(id));
+        await updateDoc(ref, patch);
+        const snap = await getDoc(ref);
+        return snap.exists() ? mapDocSnapshot(snap) : { id: String(id), ...rest };
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    }
+    const payload = buildCreatePayload(table, rest, fbUser.uid);
+    try {
+      const ref = await addDoc(collection(firestore, table), payload);
+      const snap = await getDoc(ref);
+      return snap.exists() ? mapDocSnapshot(snap) : { id: ref.id, ...rest };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, table);
+    }
+  },
+
   async del(table, id) {
-    const endpoint = ROUTES[table];
-    if (!endpoint) throw new Error(`Tabla no soportada: ${table}`);
-    return apiFetch(`${endpoint}/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
+    if (!VALID_TABLES.has(table)) throw new Error(`Tabla no soportada: ${table}`);
+    const fbUser = auth.currentUser;
+    if (!fbUser) throw new Error('Debes iniciar sesión para continuar.');
+    const path = `${table}/${id}`;
+    try {
+      await deleteDoc(doc(firestore, table, String(id)));
+      return null;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
   },
 };

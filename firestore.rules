@@ -1,0 +1,246 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerUid(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidDateStr(v) {
+      return v is string && v.size() == 10 && v.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidImageStr(v) {
+      return v is string
+        && v.size() >= 20
+        && v.size() <= 850000
+        && v.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() <= 320
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCalendarEvent(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'event_date', 'category', 'status', 'created_at', 'updated_at'])
+        && data.keys().hasOnly(['ownerId', 'title', 'event_date', 'event_time', 'category', 'description', 'status', 'created_at', 'updated_at'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isValidDateStr(data.event_date)
+        && (!('event_time' in data) || (data.event_time is string && data.event_time.size() <= 20))
+        && data.category is string && data.category.size() <= 40
+        && data.category in ['Lo que pasará', 'Lo que haré', 'Deseo / Por hacer']
+        && (!('description' in data) || (data.description is string && data.description.size() <= 4000))
+        && data.status is string && data.status.size() <= 20
+        && data.status in ['pendiente', 'completado']
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidJournalEntry(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'entry_date', 'mood', 'content', 'is_favorite', 'created_at', 'updated_at'])
+        && data.keys().hasOnly(['ownerId', 'title', 'entry_date', 'mood', 'content', 'is_favorite', 'created_at', 'updated_at'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isValidDateStr(data.entry_date)
+        && data.mood is string && data.mood.size() <= 30
+        && data.mood in ['Feliz', 'Tranquila', 'Pensativa', 'Motivada', 'Cansada']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 40000
+        && data.is_favorite is bool
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidPhoto(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'album', 'path', 'created_at', 'updated_at'])
+        && data.keys().hasOnly(['ownerId', 'title', 'taken_on', 'album', 'caption', 'path', 'created_at', 'updated_at'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && (!('taken_on' in data) || isValidDateStr(data.taken_on))
+        && data.album is string && data.album.size() <= 40
+        && data.album in ['Viajes', 'Día a día', 'Favoritas', 'Especiales']
+        && (!('caption' in data) || (data.caption is string && data.caption.size() <= 1000))
+        && isValidImageStr(data.path)
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidPersonalItem(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'status', 'created_at', 'updated_at'])
+        && data.keys().hasOnly(['ownerId', 'title', 'category', 'url', 'description', 'status', 'created_at', 'updated_at'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.category is string && data.category.size() <= 40
+        && data.category in ['Wishlist', 'Lugares', 'Música/Libros', 'Nota rápida']
+        && (!('url' in data) || (data.url is string && data.url.size() <= 1000 && data.url.matches('^https?://.*')))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 4000))
+        && data.status is string && data.status.size() <= 20
+        && data.status in ['pendiente', 'cumplido']
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidSiteSetting(data) {
+      return data.keys().hasAll(['imageData', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['imageData', 'updatedBy', 'updatedAt'])
+        && isValidImageStr(data.imageData)
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    match /user_profiles/{userId} {
+      allow get: if isValidId(userId) && isOwnerUid(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /calendar_events/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(eventId)
+        && isValidCalendarEvent(incoming())
+        && incoming().created_at == request.time
+        && incoming().updated_at == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(eventId)
+        && isValidCalendarEvent(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'event_date', 'event_time', 'category', 'description', 'status', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(eventId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /journal_entries/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidJournalEntry(incoming())
+        && incoming().created_at == request.time
+        && incoming().updated_at == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidJournalEntry(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'entry_date', 'mood', 'content', 'is_favorite', 'updated_at']);
+      allow delete: if isVerifiedUser() && isValidId(entryId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /photos/{photoId} {
+      allow get: if isValidId(photoId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(photoId)
+        && isValidPhoto(incoming())
+        && incoming().created_at == request.time
+        && incoming().updated_at == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(photoId)
+        && isValidPhoto(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'taken_on', 'album', 'caption', 'updated_at']);
+      allow delete: if isVerifiedUser() && isValidId(photoId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /personal_items/{itemId} {
+      allow get: if isValidId(itemId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(itemId)
+        && isValidPersonalItem(incoming())
+        && incoming().created_at == request.time
+        && incoming().updated_at == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(itemId)
+        && isValidPersonalItem(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'url', 'description', 'status', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(itemId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /site_settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'landing_portrait';
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(settingId)
+        && settingId == 'landing_portrait'
+        && isValidSiteSetting(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(settingId)
+        && settingId == 'landing_portrait'
+        && isValidSiteSetting(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['imageData', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}

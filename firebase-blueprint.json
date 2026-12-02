@@ -1,0 +1,262 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil privado de la cuenta autenticada con Google.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Evento o plan personal del calendario.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "event_date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "event_time": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Lo que pasará", "Lo que haré", "Deseo / Por hacer"],
+          "maxLength": 40
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pendiente", "completado"],
+          "maxLength": 20
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "event_date", "category", "status", "created_at", "updated_at"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Página personal del diario.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "entry_date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "mood": {
+          "type": "string",
+          "enum": ["Feliz", "Tranquila", "Pensativa", "Motivada", "Cansada"],
+          "maxLength": 30
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40000
+        },
+        "is_favorite": {
+          "type": "boolean"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "entry_date", "mood", "content", "is_favorite", "created_at", "updated_at"]
+    },
+    "Photo": {
+      "title": "Photo",
+      "description": "Foto comprimida almacenada en la galería personal.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "taken_on": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "album": {
+          "type": "string",
+          "enum": ["Viajes", "Día a día", "Favoritas", "Especiales"],
+          "maxLength": 40
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "path": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 850000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "album", "path", "created_at", "updated_at"]
+    },
+    "PersonalItem": {
+      "title": "PersonalItem",
+      "description": "Nota, deseo, lugar o recomendación personal.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Wishlist", "Lugares", "Música/Libros", "Nota rápida"],
+          "maxLength": 40
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pendiente", "cumplido"],
+          "maxLength": 20
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "category", "status", "created_at", "updated_at"]
+    },
+    "SiteSetting": {
+      "title": "SiteSetting",
+      "description": "Configuración compartida pública de portada sin datos personales.",
+      "type": "object",
+      "properties": {
+        "imageData": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 850000
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["imageData", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/user_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfil privado del usuario autenticado."
+    },
+    "/calendar_events/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Eventos del calendario por usuario."
+    },
+    "/journal_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Entradas del diario por usuario."
+    },
+    "/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/Photo" },
+      "description": "Fotos de la galería por usuario."
+    },
+    "/personal_items/{itemId}": {
+      "schema": { "$ref": "#/entities/PersonalItem" },
+      "description": "Notas y deseos personales por usuario."
+    },
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSetting" },
+      "description": "Foto de portada pública compartida entre dispositivos."
+    }
+  }
+}
