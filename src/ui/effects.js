@@ -1477,7 +1477,7 @@ function initSupportMascots() {
     svgMarkup: buildVenomSvg(),
     naturalFacingLeft: true,
     phrases: [
-      '¡Simbionte listo para cazar bugs, Kevin!',
+      '¡Simbionte listo para cazar bugs!',
       'Modo soporte activado. Ningún fallo se escapa.',
       '¿Un reporte nuevo? Lo resolvemos al instante.',
       'Venom y Carnage vigilando el espacio de Romina.',
@@ -1499,7 +1499,7 @@ function initSupportMascots() {
     naturalFacingLeft: false,
     phrases: [
       '¡Modo Carnage! Aplastemos esos errores.',
-      'Cero fallos sobrevivirán hoy, Kevin.',
+      'Cero fallos sobrevivirán hoy.',
       'Ideas nuevas de Romina detectadas. ¡Dale!',
       'Simbionte rojo al máximo poder.',
       '¡Dúo letal en la consola de soporte!',

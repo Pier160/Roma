@@ -7,7 +7,7 @@ export function renderShell(activeTab, onLogout) {
   document.body.classList.remove('sup-theme');
   document.body.classList.add('in');
   const adminBtn = isSupportAdmin()
-    ? `<a class="btn2 admin-sup-btn ${activeTab === 'soporte-admin' ? 'on' : ''}" href="#soporte-admin" title="Ventana exclusiva de soporte (Kevin)" aria-label="Panel Soporte">${I('shield')}<span>Panel Soporte</span></a>`
+    ? `<a class="btn2 admin-sup-btn ${activeTab === 'soporte-admin' ? 'on' : ''}" href="#soporte-admin" title="Ventana exclusiva de soporte" aria-label="Panel Soporte">${I('shield')}<span>Panel Soporte</span></a>`
     : '';
 
   $('#app').innerHTML = `<header>
@@ -33,7 +33,7 @@ export function renderSupportShell(onLogout) {
   $('#app').innerHTML = `<header class="sup-hd">
       <span class="hd-brand sup-admin-brand">
         <span class="sup-brand-mark">${I('shield')}</span>
-        <span>Soporte · Kevin</span>
+        <span>Soporte · Anónimo</span>
       </span>
       <div class="hd-actions">
         <a class="btn2 sup-space-link" href="#dashboard">Ir al espacio</a>

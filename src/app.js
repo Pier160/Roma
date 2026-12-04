@@ -54,7 +54,7 @@ function route() {
         return;
       }
     } else {
-      landingNotice = 'Acceso exclusivo para soporte (Kevin). Usa "Ingresar" para entrar al espacio.';
+      landingNotice = 'Acceso exclusivo para soporte. Usa "Ingresar" para entrar al espacio.';
       logout();
       return;
     }

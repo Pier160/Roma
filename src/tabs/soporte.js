@@ -48,7 +48,7 @@ export async function renderSoporte(el) {
 
     <section class="card sup-compose" aria-label="Enviar reporte o idea">
       <div class="sup-compose-top">
-        <h2>Nuevo mensaje para Kevin</h2>
+        <h2>Nuevo mensaje para soporte</h2>
         <div class="seg-bar" id="sup-cat-pick">
           ${SUPPORT_CATEGORIES.map(
             (c) =>
@@ -113,7 +113,7 @@ export async function renderSoporte(el) {
     );
 
     if (!filtered.length) {
-      listEl.innerHTML = `<div class="card empty-card"><p class="soft" style="margin:0">Aún no hay mensajes en esta vista. Cuando envíes un reporte o idea aparecerá aquí junto con la respuesta de Kevin.</p></div>`;
+      listEl.innerHTML = `<div class="card empty-card"><p class="soft" style="margin:0">Aún no hay mensajes en esta vista. Cuando envíes un reporte o idea aparecerá aquí junto con la respuesta de soporte.</p></div>`;
       return;
     }
 
@@ -144,7 +144,7 @@ export async function renderSoporte(el) {
             r.adminReply
               ? `<div class="sup-reply">
                   <div class="sup-reply-hd">
-                    <strong>${I('reply')} Respuesta de Kevin (Soporte)</strong>
+                    <strong>${I('reply')} Respuesta de Soporte (Anónimo)</strong>
                     ${r.repliedAt ? `<span class="meta">${esc(fmtDateTime(r.repliedAt))}</span>` : ''}
                   </div>
                   <p class="txt" style="margin:.3rem 0 0">${esc(r.adminReply)}</p>
