@@ -55,8 +55,8 @@ function setupPortrait() {
   }
 }
 
-export function renderLanding() {
-  document.body.classList.remove('in');
+export function renderLanding(authNotice = '') {
+  document.body.classList.remove('in', 'sup-theme');
   $('#app').innerHTML = `<div class="split land">
       <section class="hero">
         <div style="position:absolute;top:1rem;left:1rem">${tgBtn()}</div>
@@ -65,6 +65,7 @@ export function renderLanding() {
         <h1>El espacio<br>de <span>Romina</span></h1>
         <p class="soft" style="font-size:1.1rem;max-width:34rem">Aquí viven tus días, tus planes, tus palabras y tus recuerdos. Sin prisa, sin ruido, a tu manera.</p>
         <blockquote>“Cada día es una página nueva.”</blockquote>
+        ${authNotice ? `<p class="err" role="alert" style="margin:0">${esc(authNotice)}</p>` : ''}
       </section>
       <div class="pic">
         <div class="frame"><div id="pf"></div></div>
@@ -72,19 +73,20 @@ export function renderLanding() {
         <p class="err" id="pe" role="alert"></p>
         <input type="file" id="pi" accept="image/jpeg,image/png,image/webp" hidden>
       </div>
+      <button class="btn2 sup-corner-btn" id="sup-go" type="button" title="Acceso exclusivo para soporte">${I('shield')} Soporte</button>
     </div>`;
 
   setupPortrait();
 
-  $('#go').onclick = () => {
+  const openLoginModal = ({ title, subtitle, label, supportOnly }) => {
     const o = document.createElement('div');
     o.className = 'modal';
     o.setAttribute('role', 'dialog');
     o.setAttribute('aria-modal', 'true');
-    o.setAttribute('aria-label', 'Ingresar a tu espacio');
-    o.innerHTML = `<div class="card box" style="max-width:420px">
-      <h2>Ingresa a tu espacio</h2>
-      <p class="soft" style="margin:0">Conecta tu cuenta de Google para acceder de forma segura a tu calendario, diario, galería y notas.</p>
+    o.setAttribute('aria-label', label);
+    o.innerHTML = `<div class="card box ${supportOnly ? 'sup-login-box' : ''}" style="max-width:420px">
+      <h2>${esc(title)}</h2>
+      <p class="soft" style="margin:0">${esc(subtitle)}</p>
       <p class="err" id="le" role="alert" style="margin:0"></p>
       <div class="row end" style="margin:0">
         <button type="button" class="btn2" data-x>Cancelar</button>
@@ -111,10 +113,16 @@ export function renderLanding() {
       errEl.textContent = '';
       gBtn.disabled = true;
       gBtn.textContent = 'Conectando…';
+      if (supportOnly) {
+        sessionStorage.setItem('r:support-entry', '1');
+      } else {
+        sessionStorage.removeItem('r:support-entry');
+      }
       try {
         await login();
         cleanup();
       } catch (err) {
+        sessionStorage.removeItem('r:support-entry');
         errEl.textContent = err.message || 'No se pudo iniciar sesión.';
         gBtn.disabled = false;
         gBtn.textContent = 'Continuar con Google';
@@ -124,4 +132,20 @@ export function renderLanding() {
     document.body.append(o);
     gBtn.focus();
   };
+
+  $('#go').onclick = () =>
+    openLoginModal({
+      title: 'Ingresa a tu espacio',
+      subtitle: 'Conecta tu cuenta de Google para acceder de forma segura a tu calendario, diario, galería y notas.',
+      label: 'Ingresar a tu espacio',
+      supportOnly: false,
+    });
+
+  $('#sup-go').onclick = () =>
+    openLoginModal({
+      title: 'Acceso Exclusivo de Soporte',
+      subtitle: 'Solo tu cuenta autorizada de soporte puede entrar aquí; cualquier otro correo será rechazado automáticamente.',
+      label: 'Acceso exclusivo de soporte',
+      supportOnly: true,
+    });
 }

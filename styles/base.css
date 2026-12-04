@@ -12,6 +12,10 @@
   --paper-margin: rgba(255, 10, 54, 0.28);
   --iron-cursor: auto;
   --iron-pointer: pointer;
+  --sup-cursor: auto;
+  --sup-pointer: pointer;
+  --cur-auto: var(--iron-cursor);
+  --cur-ptr: var(--iron-pointer);
   color-scheme: light;
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top, 0px);
@@ -52,7 +56,7 @@
 
 html {
   scroll-padding-top: env(safe-area-inset-top, 0px);
-  cursor: var(--iron-cursor);
+  cursor: var(--cur-auto);
 }
 
 * {
@@ -61,19 +65,20 @@ html {
 
 body {
   margin: 0;
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
   font: 400 16px/1.5 'Plus Jakarta Sans', system-ui, sans-serif;
   transition: background 0.3s, color 0.3s;
-  cursor: var(--iron-cursor);
+  cursor: var(--cur-auto);
 }
 
 a, button, select, summary, label[for], label.file,
 [role="button"], .btn, .btn2, .cs-b, .cs-l li,
 .seg-btn, .day, .book-entry-row, .font-pills button, .fav-toggle,
 .masonry figure, .dash-diary-preview, .thumbs img,
-input[type="checkbox"], input[type="radio"], #im-chibi {
-  cursor: var(--iron-pointer) !important;
+input[type="checkbox"], input[type="radio"], #im-chibi, .sup-chibi {
+  cursor: var(--cur-ptr) !important;
 }
 
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="submit"]):not([type="button"]),
@@ -82,7 +87,7 @@ textarea, .sheet-title, .sheet-textarea {
 }
 
 button:disabled, .btn:disabled {
-  cursor: var(--iron-cursor) !important;
+  cursor: var(--cur-auto) !important;
 }
 
 body.in::before {

@@ -71,18 +71,23 @@ function initParticles() {
     return s;
   }
 
+  let refreshCss = null;
+
   const css = () => {
-    const s = getComputedStyle(document.documentElement);
-    rc = s.getPropertyValue('--accent').trim() || rc;
+    const isSup = Boolean(document.body?.classList.contains('sup-theme'));
+    const targetEl = isSup && document.body ? document.body : document.documentElement;
+    const s = getComputedStyle(targetEl);
+    rc = s.getPropertyValue('--accent').trim() || (isSup ? '#FF6B00' : rc);
     dk = isDark();
-    kc = dk ? '#FFFFFF' : '#FF6B81';
-    const key = `${rc}${dk}`;
+    kc = isSup ? (dk ? '#FFFFFF' : '#141418') : (dk ? '#FFFFFF' : '#FF6B81');
+    const key = `${rc}|${dk}|${isSup}`;
     if (key !== lastKey) {
       lastKey = key;
       SA = spr(rc, dk ? '#FFFFFF' : rc);
-      SB = spr(kc, dk ? '#FFFFFF' : '#FF9AAB');
+      SB = spr(kc, dk ? '#FFFFFF' : isSup ? '#141418' : '#FF9AAB');
     }
   };
+  refreshCss = css;
 
   const mk = (first) => ({
     x: Math.random() * W,
@@ -121,8 +126,11 @@ function initParticles() {
   css();
   size();
   addEventListener('resize', size);
+  new MutationObserver(css).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  new MutationObserver(css).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   setInterval(css, 500);
   requestAnimationFrame(tick);
+  return refreshCss;
 }
 
 let icBucket = 0;
@@ -310,6 +318,65 @@ function initAssistantLogo() {
   img.src = '/assets/aistudio/image_96f8ff46.png';
 }
 
+function initSupportWatermark() {
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const src = document.createElement('canvas');
+      src.width = img.naturalWidth;
+      src.height = img.naturalHeight;
+      const sctx = src.getContext('2d');
+      sctx.drawImage(img, 0, 0);
+      const imgData = sctx.getImageData(0, 0, src.width, src.height);
+      const { data, width, height } = imgData;
+
+      let minX = width;
+      let maxX = 0;
+      let minY = height;
+      let maxY = 0;
+
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const p = (y * width + x) * 4;
+          const peak = Math.max(data[p], data[p + 1], data[p + 2]);
+          const lum = (data[p] + data[p + 1] + data[p + 2]) / 3;
+          const val = Math.min(255, Math.round((peak * 0.65 + lum * 0.35) * (data[p + 3] / 255)));
+          const alpha = val <= 16 ? 0 : Math.min(255, Math.round(Math.pow((val - 16) / 239, 0.82) * 255));
+          data[p] = 255;
+          data[p + 1] = 255;
+          data[p + 2] = 255;
+          data[p + 3] = alpha;
+          if (alpha > 18) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX <= minX || maxY <= minY) return;
+      sctx.putImageData(imgData, 0, 0);
+
+      const sw = maxX - minX + 1;
+      const sh = maxY - minY + 1;
+      const targetW = Math.min(960, sw);
+      const targetH = Math.max(1, Math.round((sh / sw) * targetW));
+      const out = document.createElement('canvas');
+      out.width = targetW;
+      out.height = targetH;
+      const octx = out.getContext('2d');
+      octx.imageSmoothingEnabled = true;
+      octx.imageSmoothingQuality = 'high';
+      octx.drawImage(src, minX, minY, sw, sh, 0, 0, targetW, targetH);
+
+      const url = out.toDataURL('image/png');
+      document.documentElement.style.setProperty('--sup-wm-mask', `url("${url}")`);
+      document.documentElement.style.setProperty('--sup-wm-ratio', (sw / sh).toFixed(4));
+    } catch {}
+  };
+  img.src = '/assets/aistudio/image_558f4c4f.png';
+}
+
 function initAssistant() {
   initAssistantLogo();
 
@@ -473,7 +540,7 @@ function initAssistant() {
   render();
 }
 
-function initIronCursor() {
+function sliceCursorSheet(srcUrl, cursorVar, pointerVar) {
   const img = new Image();
   img.onload = () => {
     try {
@@ -550,19 +617,27 @@ function initIronCursor() {
       const rootStyle = document.documentElement.style;
       if (defaultSprite) {
         rootStyle.setProperty(
-          '--iron-cursor',
+          cursorVar,
           `url("${defaultSprite.url}") ${defaultSprite.hx} ${defaultSprite.hy}, auto`
         );
       }
       if (pointerSprite) {
         rootStyle.setProperty(
-          '--iron-pointer',
+          pointerVar,
           `url("${pointerSprite.url}") ${pointerSprite.hx} ${pointerSprite.hy}, pointer`
         );
       }
     } catch {}
   };
-  img.src = '/assets/aistudio/image_2414e91c.png';
+  img.src = srcUrl;
+}
+
+function initIronCursor() {
+  sliceCursorSheet('/assets/aistudio/image_2414e91c.png', '--iron-cursor', '--iron-pointer');
+}
+
+function initSupportCursor() {
+  sliceCursorSheet('/assets/aistudio/image_85408915.png', '--sup-cursor', '--sup-pointer');
 }
 
 function initIronChibi() {
@@ -916,6 +991,11 @@ function initIronChibi() {
 
     let prevT = performance.now();
     const tick = (t) => {
+      if (document.body.classList.contains('sup-theme')) {
+        prevT = t;
+        requestAnimationFrame(tick);
+        return;
+      }
       const dt = Math.min(34, Math.max(8, t - prevT)) / 16.667;
       prevT = t;
       const b = getBounds();
@@ -990,17 +1070,480 @@ function initIronChibi() {
   }
 }
 
+function buildVenomSvg() {
+  return `<svg class="sup-chibi-svg" viewBox="0 0 220 220" aria-hidden="true">
+    <defs>
+      <linearGradient id="vn-skin" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#222836"/>
+        <stop offset="55%" stop-color="#13161f"/>
+        <stop offset="100%" stop-color="#090b10"/>
+      </linearGradient>
+      <linearGradient id="vn-tongue" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#ff8394"/>
+        <stop offset="55%" stop-color="#df4d63"/>
+        <stop offset="100%" stop-color="#8c1f33"/>
+      </linearGradient>
+    </defs>
+
+    <g class="sym-tendrils" stroke="#050608" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M74 114 C50 96 38 78 44 64 C52 78 64 90 80 100 Z" fill="#10131b"/>
+      <path d="M148 112 C172 96 184 78 178 62 C170 76 158 88 142 98 Z" fill="#10131b"/>
+      <path d="M68 156 C46 168 38 184 50 194 C54 180 62 170 76 164 Z" fill="#10131b"/>
+      <path d="M154 156 C176 168 184 184 172 194 C168 180 160 170 146 164 Z" fill="#10131b"/>
+    </g>
+
+    <g class="sym-legs" stroke="#050608" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M76 144 C64 156 64 176 76 188 C86 196 98 188 98 172 C98 160 94 148 86 144 Z" fill="url(#vn-skin)"/>
+      <path d="M71 162 C70 174 75 183 84 186" fill="none" stroke="#5ad2f4" stroke-width="2.6"/>
+      <path d="M78 188 L72 198 M86 190 L84 201 M93 186 L96 197" fill="none" stroke="#5ad2f4" stroke-width="2.4"/>
+
+      <path d="M144 144 C156 156 156 176 144 188 C134 196 122 188 122 172 C122 160 126 148 134 144 Z" fill="url(#vn-skin)"/>
+      <path d="M149 162 C150 174 145 183 136 186" fill="none" stroke="#5ad2f4" stroke-width="2.6"/>
+      <path d="M142 188 L148 198 M134 190 L136 201 M127 186 L124 197" fill="none" stroke="#5ad2f4" stroke-width="2.4"/>
+    </g>
+
+    <g class="sym-torso">
+      <path d="M74 114 C64 128 68 156 84 166 C98 174 122 174 136 166 C152 156 156 128 146 114 Z" fill="url(#vn-skin)" stroke="#050608" stroke-width="4.2" stroke-linejoin="round"/>
+      <path d="M110 125 L103 133 L103 145 L110 156 L117 145 L117 133 Z" fill="#f8fafc"/>
+      <path d="M104 132 L80 120 M103 137 L77 132 M103 143 L79 147 M104 148 L86 160 M116 132 L140 120 M117 137 L143 132 M117 143 L141 147 M116 148 L134 160" fill="none" stroke="#f8fafc" stroke-width="3.2" stroke-linecap="round"/>
+    </g>
+
+    <g class="sym-arm sym-arm-l" stroke="#050608" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M78 122 C58 118 42 126 32 142 C24 156 36 170 52 166 C66 162 74 148 76 136 Z" fill="url(#vn-skin)"/>
+      <path d="M36 142 C42 132 52 127 64 127" fill="none" stroke="#5ad2f4" stroke-width="2.4"/>
+      <path d="M32 146 L16 136 L26 152 Z" fill="#181d29"/>
+      <path d="M31 156 L14 156 L26 164 Z" fill="#181d29"/>
+      <path d="M38 165 L25 176 L42 170 Z" fill="#181d29"/>
+      <path d="M52 166 L48 180 L60 168 Z" fill="#181d29"/>
+      <path d="M19 140 L26 148 M17 156 L25 160" fill="none" stroke="#5ad2f4" stroke-width="2"/>
+    </g>
+
+    <g class="sym-arm sym-arm-r" stroke="#050608" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M142 122 C162 118 178 126 188 142 C196 156 184 170 168 166 C154 162 146 148 144 136 Z" fill="url(#vn-skin)"/>
+      <path d="M184 142 C178 132 168 127 156 127" fill="none" stroke="#5ad2f4" stroke-width="2.4"/>
+      <path d="M188 146 L204 136 L194 152 Z" fill="#181d29"/>
+      <path d="M189 156 L206 156 L194 164 Z" fill="#181d29"/>
+      <path d="M182 165 L195 176 L178 170 Z" fill="#181d29"/>
+      <path d="M168 166 L172 180 L160 168 Z" fill="#181d29"/>
+      <path d="M201 140 L194 148 M203 156 L195 160" fill="none" stroke="#5ad2f4" stroke-width="2"/>
+    </g>
+
+    <g class="sym-head">
+      <path d="M64 68 C64 32 90 16 116 16 C144 16 168 34 168 68 C168 96 144 118 114 118 C84 118 64 96 64 68 Z" fill="url(#vn-skin)" stroke="#050608" stroke-width="4.4"/>
+      <path d="M122 22 C146 25 162 42 162 66" fill="none" stroke="#67e8f9" stroke-width="3.4" stroke-linecap="round"/>
+      <path d="M108 38 L108 46 M115 36 L115 47 M122 38 L122 46" fill="none" stroke="#050608" stroke-width="2.4" stroke-linecap="round"/>
+
+      <path d="M74 80 C90 92 136 92 154 78 C154 102 136 116 114 116 C92 116 74 102 74 80 Z" fill="#090407" stroke="#050608" stroke-width="3"/>
+      <path d="M80 83 L86 96 L92 85 L99 98 L106 87 L114 99 L122 87 L129 98 L136 85 L142 95 L148 82" fill="#f8fafc" stroke="#050608" stroke-width="1.8" stroke-linejoin="round"/>
+
+      <g class="sym-jaw">
+        <path d="M76 92 C92 118 136 118 152 90 C144 114 128 122 114 122 C98 122 84 112 76 92 Z" fill="#13161f" stroke="#050608" stroke-width="3.2" stroke-linejoin="round"/>
+        <path d="M84 104 L90 92 L97 107 L105 94 L113 108 L122 94 L129 107 L137 92 L143 103" fill="#f8fafc" stroke="#050608" stroke-width="1.8" stroke-linejoin="round"/>
+        <g class="sym-tongue">
+          <path d="M104 98 C86 102 64 92 48 74 C40 64 34 54 44 48 C48 56 54 62 62 66 C74 72 88 84 108 88 Z" fill="url(#vn-tongue)" stroke="#050608" stroke-width="3.4" stroke-linejoin="round"/>
+          <path d="M92 90 C76 86 60 76 48 58" fill="none" stroke="#ffb3be" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="52" cy="56" r="2.2" fill="#93c5fd"/>
+          <circle cx="66" cy="70" r="1.8" fill="#93c5fd"/>
+        </g>
+      </g>
+
+      <g class="sym-eyes" stroke="#050608" stroke-width="3.4" stroke-linejoin="round">
+        <path d="M74 66 C72 44 82 28 96 24 C92 34 94 42 102 48 C108 54 108 66 104 76 C92 75 80 72 74 66 Z" fill="#f8fafc"/>
+        <path d="M158 66 C160 44 150 28 136 24 C140 34 138 42 130 48 C124 54 124 66 128 76 C140 75 152 72 158 66 Z" fill="#f8fafc"/>
+      </g>
+    </g>
+  </svg>`;
+}
+
+function buildCarnageSvg() {
+  return `<svg class="sup-chibi-svg" viewBox="0 0 220 220" aria-hidden="true">
+    <defs>
+      <linearGradient id="cr-skin" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#ff4d3b"/>
+        <stop offset="48%" stop-color="#df1b2c"/>
+        <stop offset="100%" stop-color="#870a18"/>
+      </linearGradient>
+    </defs>
+
+    <g class="sym-tendrils" stroke="#070406" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M68 106 C38 86 24 62 34 38 C42 54 54 68 74 84 Z" fill="#140709"/>
+      <path d="M56 126 C26 118 14 96 22 76 C30 92 44 104 64 114 Z" fill="#b91322"/>
+      <path d="M150 104 C178 84 192 60 184 36 C174 52 162 68 144 84 Z" fill="#140709"/>
+      <path d="M162 128 C190 120 202 100 194 82 C186 96 174 106 156 116 Z" fill="#b91322"/>
+      <path d="M36 44 C40 58 48 68 62 78" fill="none" stroke="#ff6b00" stroke-width="2"/>
+      <path d="M182 42 C176 56 168 66 154 78" fill="none" stroke="#ff6b00" stroke-width="2"/>
+    </g>
+
+    <g class="sym-legs" stroke="#070406" stroke-width="3.8" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M84 148 C70 162 70 182 82 192 C94 198 104 186 102 170 L98 148 Z" fill="url(#cr-skin)"/>
+      <path d="M78 168 L90 174 M84 180 L95 184" fill="none" stroke="#070406" stroke-width="2.4"/>
+      <path d="M134 148 C148 162 150 182 138 192 C126 198 116 186 118 170 L122 148 Z" fill="url(#cr-skin)"/>
+      <path d="M140 168 L128 174 M134 180 L123 184" fill="none" stroke="#070406" stroke-width="2.4"/>
+    </g>
+
+    <g class="sym-torso">
+      <path d="M76 112 C66 130 70 156 88 164 C102 170 120 170 134 164 C150 154 152 128 142 112 Z" fill="url(#cr-skin)" stroke="#070406" stroke-width="4.2" stroke-linejoin="round"/>
+      <path d="M88 118 C96 132 90 144 82 154 M112 116 C108 134 116 146 110 162 M132 120 C124 134 132 146 138 156" fill="none" stroke="#070406" stroke-width="3.4" stroke-linecap="round"/>
+    </g>
+
+    <g class="sym-arm sym-arm-l" stroke="#070406" stroke-width="3.8" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M80 122 C60 118 46 128 42 146 C38 160 54 168 68 160 C78 154 82 140 82 130 Z" fill="url(#cr-skin)"/>
+      <path d="M52 134 L62 146 M48 148 L60 154" fill="none" stroke="#070406" stroke-width="2.6"/>
+      <path d="M44 150 L30 152 L42 158 Z" fill="#140709"/>
+      <path d="M48 160 L36 168 L52 165 Z" fill="#140709"/>
+    </g>
+
+    <g class="sym-arm sym-arm-r" stroke="#070406" stroke-width="3.8" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M140 120 C158 110 174 106 186 116 C196 126 188 144 172 146 C158 148 146 138 142 128 Z" fill="url(#cr-skin)"/>
+      <path d="M156 120 L172 128 M160 132 L174 138" fill="none" stroke="#070406" stroke-width="2.6"/>
+      <path d="M184 112 L202 100 L190 118 Z" fill="#140709"/>
+      <path d="M190 124 L208 118 L192 132 Z" fill="#140709"/>
+      <path d="M188 136 L204 140 L184 144 Z" fill="#140709"/>
+      <path d="M176 144 L186 156 L170 148 Z" fill="#140709"/>
+    </g>
+
+    <g class="sym-head">
+      <path d="M62 66 C62 30 86 16 112 16 C140 16 162 32 162 68 C162 98 138 118 112 118 C84 118 62 96 62 66 Z" fill="url(#cr-skin)" stroke="#070406" stroke-width="4.4"/>
+      <path d="M104 20 C106 32 100 42 106 54 M120 22 C118 34 124 44 118 56 M80 28 C84 38 78 44 74 52 M144 30 C140 40 146 46 150 54" fill="none" stroke="#070406" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M122 22 C142 26 155 40 156 60" fill="none" stroke="#ff784f" stroke-width="3" stroke-linecap="round"/>
+
+      <g class="sym-jaw">
+        <path d="M74 74 C92 84 132 84 150 72 C148 102 132 114 112 114 C92 114 76 102 74 74 Z" fill="#080305" stroke="#070406" stroke-width="3.2" stroke-linejoin="round"/>
+        <path d="M78 76 L84 94 L90 79 L97 96 L104 80 L112 97 L120 80 L127 96 L134 79 L140 94 L146 75" fill="#ffffff" stroke="#070406" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M82 102 L88 88 L95 106 L103 90 L112 108 L121 90 L129 106 L136 88 L142 102" fill="#ffffff" stroke="#070406" stroke-width="1.8" stroke-linejoin="round"/>
+      </g>
+
+      <g class="sym-eyes" stroke="#070406" stroke-width="3.2" stroke-linejoin="round">
+        <path d="M68 62 C66 40 78 26 94 24 C90 34 94 42 102 48 C106 54 104 66 98 72 C86 72 74 68 68 62 Z" fill="#ffffff"/>
+        <path d="M156 62 C158 40 146 26 130 24 C134 34 130 42 122 48 C118 54 120 66 126 72 C138 72 150 68 156 62 Z" fill="#ffffff"/>
+        <path d="M70 46 L80 48 M154 46 L144 48" fill="none" stroke="#070406" stroke-width="2.6" stroke-linecap="round"/>
+      </g>
+    </g>
+  </svg>`;
+}
+
+function createSupportMascot({ id, title, ariaLabel, svgMarkup, naturalFacingLeft, phrases, startPos, partnerRef }) {
+  const wrap = document.createElement('button');
+  wrap.id = id;
+  wrap.className = 'sup-chibi';
+  wrap.type = 'button';
+  wrap.title = title;
+  wrap.setAttribute('aria-label', ariaLabel);
+  wrap.style.display = 'none';
+
+  const bubble = document.createElement('span');
+  bubble.className = 'chibi-bubble sup-chibi-bubble';
+  bubble.setAttribute('role', 'status');
+  bubble.setAttribute('aria-live', 'polite');
+
+  const body = document.createElement('span');
+  body.className = 'sup-chibi-body';
+
+  const aura = document.createElement('span');
+  aura.className = 'sup-chibi-aura';
+  aura.setAttribute('aria-hidden', 'true');
+
+  body.append(aura);
+  body.insertAdjacentHTML('beforeend', svgMarkup);
+  wrap.append(bubble, body);
+  document.body.append(wrap);
+
+  const legsEl = body.querySelector('.sym-legs');
+  let phraseIdx = 0;
+  let hideTimer = null;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const getBounds = () => {
+    const bw = Math.max(64, wrap.offsetWidth || 92);
+    const bh = Math.max(64, wrap.offsetHeight || 92);
+    const pad = 18;
+    return {
+      minX: pad,
+      maxX: Math.max(pad, innerWidth - bw - pad),
+      minY: 72,
+      maxY: Math.max(72, innerHeight - bh - pad),
+      bw,
+      bh,
+    };
+  };
+
+  const b0 = getBounds();
+  let x = Math.min(b0.maxX, Math.max(b0.minX, startPos.x(b0)));
+  let y = Math.min(b0.maxY, Math.max(b0.minY, startPos.y(b0)));
+  let vx = 0;
+  let vy = 0;
+  let tx = x;
+  let ty = y;
+  let facing = startPos.facing || 1;
+  let hovered = false;
+  let pauseUntil = 0;
+  let boostUntil = 0;
+  let spinEnd = 0;
+  let lastSpark = 0;
+  let legPhase = 0;
+
+  const state = {
+    getX: () => x,
+    getY: () => y,
+  };
+
+  const pickTarget = (farFromCurrent = false) => {
+    const b = getBounds();
+    const other = partnerRef();
+    let nx = b.minX + Math.random() * (b.maxX - b.minX);
+    let ny = b.minY + Math.random() * (b.maxY - b.minY);
+    if (farFromCurrent && b.maxX - b.minX > 140) {
+      for (let i = 0; i < 6; i++) {
+        const candX = b.minX + Math.random() * (b.maxX - b.minX);
+        const candY = b.minY + Math.random() * (b.maxY - b.minY);
+        const farSelf = Math.hypot(candX - x, candY - y) > Math.min(innerWidth, innerHeight) * 0.3;
+        const farOther = !other || Math.hypot(candX - other.getX(), candY - other.getY()) > 130;
+        if (farSelf && farOther) {
+          nx = candX;
+          ny = candY;
+          break;
+        }
+      }
+    }
+    tx = nx;
+    ty = ny;
+  };
+
+  const spawnSpark = (sx, sy, spread = 1) => {
+    if (reducedMotion || document.hidden || !document.body.classList.contains('sup-theme')) return;
+    const s = document.createElement('span');
+    s.className = 'sup-chibi-spark';
+    const dx = (Math.random() - 0.5) * 34 * spread;
+    const dy = (10 + Math.random() * 22) * spread;
+    s.style.left = `${sx.toFixed(1)}px`;
+    s.style.top = `${sy.toFixed(1)}px`;
+    s.style.setProperty('--dx', `${dx.toFixed(1)}px`);
+    s.style.setProperty('--dy', `${dy.toFixed(1)}px`);
+    document.body.append(s);
+    setTimeout(() => s.remove(), 560);
+  };
+
+  const spawnRing = (rx, ry) => {
+    if (reducedMotion || document.hidden || !document.body.classList.contains('sup-theme')) return;
+    const r = document.createElement('span');
+    r.className = 'sup-chibi-ring';
+    r.style.left = `${rx.toFixed(1)}px`;
+    r.style.top = `${ry.toFixed(1)}px`;
+    document.body.append(r);
+    setTimeout(() => r.remove(), 560);
+  };
+
+  const updateBubblePlacement = () => {
+    const b = getBounds();
+    bubble.classList.toggle('align-l', x < innerWidth * 0.45);
+    bubble.classList.toggle('flip-y', y < 140 && y < b.maxY - 60);
+  };
+
+  wrap.onmouseenter = () => {
+    hovered = true;
+  };
+  wrap.onmouseleave = () => {
+    hovered = false;
+  };
+
+  wrap.onclick = () => {
+    wrap.classList.remove('hop');
+    void wrap.offsetWidth;
+    wrap.classList.add('hop');
+    updateBubblePlacement();
+    bubble.textContent = phrases[phraseIdx % phrases.length];
+    phraseIdx += 1;
+    bubble.classList.add('show');
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => bubble.classList.remove('show'), 4200);
+
+    if (!reducedMotion) {
+      const b = getBounds();
+      spawnRing(x + b.bw * 0.5, y + b.bh * 0.5);
+      for (let i = 0; i < 8; i++) {
+        spawnSpark(x + b.bw * 0.5, y + b.bh * 0.72, 1.8);
+      }
+      const now = performance.now();
+      boostUntil = now + 1500;
+      spinEnd = now + 520;
+      pauseUntil = 0;
+      pickTarget(true);
+    }
+  };
+
+  if (!reducedMotion) {
+    setTimeout(() => pickTarget(true), 500);
+
+    addEventListener('resize', () => {
+      const b = getBounds();
+      x = Math.min(Math.max(x, b.minX), b.maxX);
+      y = Math.min(Math.max(y, b.minY), b.maxY);
+      tx = Math.min(Math.max(tx, b.minX), b.maxX);
+      ty = Math.min(Math.max(ty, b.minY), b.maxY);
+    });
+
+    let prevT = performance.now();
+    const tick = (t) => {
+      if (!document.body.classList.contains('sup-theme')) {
+        prevT = t;
+        requestAnimationFrame(tick);
+        return;
+      }
+
+      const dt = Math.min(34, Math.max(8, t - prevT)) / 16.667;
+      prevT = t;
+      const b = getBounds();
+
+      const dx = tx - x;
+      const dy = ty - y;
+      const dist = Math.hypot(dx, dy);
+
+      if (hovered) {
+        vx *= Math.pow(0.82, dt);
+        vy *= Math.pow(0.82, dt);
+      } else if (t < pauseUntil) {
+        vx *= Math.pow(0.88, dt);
+        vy *= Math.pow(0.88, dt);
+      } else if (dist < 24) {
+        pauseUntil = t + 850 + Math.random() * 1400;
+        if (Math.random() < 0.28) spinEnd = t + 520;
+        pickTarget(true);
+      } else {
+        const boosting = t < boostUntil;
+        const maxSpeed = boosting ? 4.6 : 2.35;
+        const desiredVx = (dx / dist) * maxSpeed;
+        const desiredVy = (dy / dist) * maxSpeed;
+        const steer = boosting ? 0.088 : 0.048;
+        vx += (desiredVx - vx) * steer * dt;
+        vy += (desiredVy - vy) * steer * dt;
+      }
+
+      x += vx * dt;
+      y += vy * dt;
+
+      if (x < b.minX) { x = b.minX; vx = Math.abs(vx) * 0.65; }
+      if (x > b.maxX) { x = b.maxX; vx = -Math.abs(vx) * 0.65; }
+      if (y < b.minY) { y = b.minY; vy = Math.abs(vy) * 0.65; }
+      if (y > b.maxY) { y = b.maxY; vy = -Math.abs(vy) * 0.65; }
+
+      const speed = Math.hypot(vx, vy);
+      const isFlying = speed > 0.35;
+      wrap.classList.toggle('flying', isFlying);
+
+      if (Math.abs(vx) > 0.16) {
+        facing = naturalFacingLeft ? (vx > 0 ? -1 : 1) : (vx > 0 ? 1 : -1);
+      }
+
+      const hoverY = Math.sin(t * 0.0052 + (id === 'sup-carnage' ? 1.8 : 0)) * 7;
+      const tilt = Math.max(-18, Math.min(18, vx * 5));
+      const spinProgress = t < spinEnd ? 1 - (spinEnd - t) / 520 : 0;
+      const spinDeg = spinProgress > 0 ? Math.sin(spinProgress * Math.PI * 0.5) * 360 * (vx >= 0 ? 1 : -1) : 0;
+
+      legPhase += dt * (isFlying ? 0.24 : 0.09);
+      const legKick = isFlying
+        ? Math.min(15, speed * 4.2) + Math.sin(legPhase) * 5
+        : Math.sin(legPhase) * 3.5;
+      if (legsEl) legsEl.style.transform = `rotate(${legKick.toFixed(1)}deg)`;
+
+      const stretchY = isFlying ? 1 + Math.min(0.06, speed * 0.014) : 1 + Math.sin(t * 0.005) * 0.022;
+      const stretchX = 2 - stretchY;
+
+      wrap.style.transform = `translate3d(${x.toFixed(1)}px, ${(y + hoverY).toFixed(1)}px, 0)`;
+      body.style.transform = `rotate(${(tilt + spinDeg).toFixed(1)}deg) scaleX(${(facing * stretchX).toFixed(3)}) scaleY(${stretchY.toFixed(3)})`;
+      updateBubblePlacement();
+
+      if (isFlying && t - lastSpark > (t < boostUntil ? 55 : 115)) {
+        lastSpark = t;
+        spawnSpark(x + b.bw * 0.5, y + hoverY + b.bh * 0.78, t < boostUntil ? 1.35 : 0.9);
+      }
+
+      requestAnimationFrame(tick);
+    };
+
+    requestAnimationFrame(tick);
+  }
+
+  return state;
+}
+
+function initSupportMascots() {
+  let venomRef = null;
+  let carnageRef = null;
+
+  venomRef = createSupportMascot({
+    id: 'sup-venom',
+    title: 'Venom Soporte',
+    ariaLabel: 'Saludar a tu mascota Venom',
+    svgMarkup: buildVenomSvg(),
+    naturalFacingLeft: true,
+    phrases: [
+      '¡Simbionte listo para cazar bugs, Kevin!',
+      'Modo soporte activado. Ningún fallo se escapa.',
+      '¿Un reporte nuevo? Lo resolvemos al instante.',
+      'Venom y Carnage vigilando el espacio de Romina.',
+      'Consola al 100%. ¡A mejorar la app!',
+    ],
+    startPos: {
+      x: (b) => b.maxX - 36,
+      y: (b) => b.maxY - 24,
+      facing: 1,
+    },
+    partnerRef: () => carnageRef,
+  });
+
+  carnageRef = createSupportMascot({
+    id: 'sup-carnage',
+    title: 'Carnage Soporte',
+    ariaLabel: 'Saludar a tu mascota Carnage',
+    svgMarkup: buildCarnageSvg(),
+    naturalFacingLeft: false,
+    phrases: [
+      '¡Modo Carnage! Aplastemos esos errores.',
+      'Cero fallos sobrevivirán hoy, Kevin.',
+      'Ideas nuevas de Romina detectadas. ¡Dale!',
+      'Simbionte rojo al máximo poder.',
+      '¡Dúo letal en la consola de soporte!',
+    ],
+    startPos: {
+      x: (b) => b.minX + 28,
+      y: (b) => b.maxY - 40,
+      facing: 1,
+    },
+    partnerRef: () => venomRef,
+  });
+}
+
+let refreshParticles = null;
+
 export function initEffects() {
-  initParticles();
+  refreshParticles = initParticles();
   buildIcons();
   addEventListener('resize', buildIcons);
   musicCtrl = initMusic();
   initYtm();
   initAssistant();
+  initSupportWatermark();
   initIronCursor();
+  initSupportCursor();
   initIronChibi();
+  initSupportMascots();
 }
 
-export function syncEffects(user) {
-  musicCtrl?.sync(user);
+export function syncEffects(user, activeTab = '') {
+  const isAdminConsole = activeTab === 'soporte-admin';
+  document.documentElement.classList.toggle('sup-mode', isAdminConsole);
+  musicCtrl?.sync(isAdminConsole ? null : user);
+  const chibi = $('#im-chibi');
+  if (chibi) chibi.style.display = isAdminConsole ? 'none' : '';
+  const supVenom = $('#sup-venom');
+  if (supVenom) supVenom.style.display = isAdminConsole ? '' : 'none';
+  const supCarnage = $('#sup-carnage');
+  if (supCarnage) supCarnage.style.display = isAdminConsole ? '' : 'none';
+  const astBtn = $('#ast-btn');
+  if (astBtn) astBtn.style.display = isAdminConsole ? 'none' : '';
+  const astPanel = $('#ast-panel');
+  if (astPanel && isAdminConsole) astPanel.classList.remove('open');
+  const ytm = $('#ytm');
+  if (ytm) ytm.style.display = isAdminConsole ? 'none' : '';
+  refreshParticles?.();
 }

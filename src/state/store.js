@@ -131,7 +131,12 @@ function handleFirestoreError(error, operationType, path) {
 /* ---------- Autenticación (Firebase Google Sign-In) ---------- */
 let currentUser = null;
 
+export const SUPPORT_ADMIN_EMAIL = 'newkevingc78@gmail.com';
+
 export const getUser = () => currentUser;
+
+export const isSupportAdmin = (u = currentUser) =>
+  Boolean(u?.email && String(u.email).toLowerCase() === SUPPORT_ADMIN_EMAIL);
 
 async function syncUserProfile(fbUser) {
   if (!fbUser) return;
@@ -266,7 +271,13 @@ export async function logout() {
 }
 
 /* ---------- Persistencia en Firebase Firestore ---------- */
-const VALID_TABLES = new Set(['calendar_events', 'journal_entries', 'photos', 'personal_items']);
+const VALID_TABLES = new Set([
+  'calendar_events',
+  'journal_entries',
+  'photos',
+  'personal_items',
+  'support_tickets',
+]);
 const SHARED_SPACE_ID = 'romina';
 
 const cleanStr = (v, max = 5000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -284,6 +295,7 @@ function mapDocSnapshot(snap) {
     id: snap.id,
     created_at: toIsoVal(data.created_at),
     updated_at: toIsoVal(data.updated_at),
+    ...(data.repliedAt ? { repliedAt: toIsoVal(data.repliedAt) } : {}),
   };
 }
 
@@ -372,10 +384,78 @@ function buildCreatePayload(table, row, uid) {
     };
   }
 
+  if (table === 'support_tickets') {
+    const title = cleanStr(row.title, 200);
+    const message = cleanStr(row.message, 4000);
+    const category = cleanStr(row.category, 20) || 'Error';
+    if (!title || !message) {
+      throw new Error('Título y descripción del reporte o idea son obligatorios.');
+    }
+    if (!['Error', 'Idea'].includes(category)) {
+      throw new Error('Categoría inválida.');
+    }
+    const authorName = cleanStr(row.authorName || currentUser?.displayName || 'Romina', 120) || 'Romina';
+    return {
+      ownerId: uid,
+      spaceId: SHARED_SPACE_ID,
+      authorName,
+      category,
+      title,
+      message,
+      status: 'abierto',
+      created_at: serverTimestamp(),
+      updated_at: serverTimestamp(),
+    };
+  }
+
   throw new Error(`Tabla no soportada: ${table}`);
 }
 
-function buildUpdatePayload(table, row) {
+function buildUpdatePayload(table, row, fbUser) {
+  if (table === 'support_tickets') {
+    const patch = { updated_at: serverTimestamp() };
+    const adminAction =
+      row.status !== undefined || row.adminReply !== undefined;
+
+    if (adminAction) {
+      if (!isSupportAdmin(fbUser)) {
+        throw new Error('Solo soporte puede actualizar el estado o responder.');
+      }
+      if (row.status !== undefined) {
+        const st = cleanStr(row.status, 20);
+        if (!['abierto', 'en revisión', 'resuelto'].includes(st)) {
+          throw new Error('Estado de soporte inválido.');
+        }
+        patch.status = st;
+      }
+      if (row.adminReply !== undefined) {
+        const reply = cleanStr(row.adminReply, 4000);
+        if (!reply) throw new Error('Escribe una respuesta antes de enviar.');
+        patch.adminReply = reply;
+        patch.repliedBy = fbUser.uid;
+        patch.repliedAt = serverTimestamp();
+      }
+      return patch;
+    }
+
+    if (row.title !== undefined) {
+      const t = cleanStr(row.title, 200);
+      if (!t) throw new Error('El título no puede estar vacío.');
+      patch.title = t;
+    }
+    if (row.category !== undefined) {
+      const c = cleanStr(row.category, 20);
+      if (!['Error', 'Idea'].includes(c)) throw new Error('Categoría inválida.');
+      patch.category = c;
+    }
+    if (row.message !== undefined) {
+      const m = cleanStr(row.message, 4000);
+      if (!m) throw new Error('El mensaje no puede estar vacío.');
+      patch.message = m;
+    }
+    return patch;
+  }
+
   const patch = { spaceId: SHARED_SPACE_ID, updated_at: serverTimestamp() };
 
   if (table === 'calendar_events') {
@@ -477,7 +557,7 @@ export const db = {
       const byId = new Map();
       for (const s of sharedSnap.docs) byId.set(s.id, mapDocSnapshot(s));
 
-      if (fbUser.email === 'newkevingc78@gmail.com') {
+      if (table !== 'support_tickets' && fbUser.email === SUPPORT_ADMIN_EMAIL) {
         const ownSnap = await getDocs(query(colRef, where('ownerId', '==', fbUser.uid))).catch(() => null);
         if (ownSnap) {
           for (const s of ownSnap.docs) {
@@ -507,7 +587,7 @@ export const db = {
     const { id, ...rest } = row || {};
     if (id) {
       const path = `${table}/${id}`;
-      const patch = buildUpdatePayload(table, rest);
+      const patch = buildUpdatePayload(table, rest, fbUser);
       try {
         const ref = doc(firestore, table, String(id));
         await updateDoc(ref, patch);

@@ -10,6 +10,7 @@ export const NAV = [
   ['diario', 'Diario'],
   ['galeria', 'Galería'],
   ['notas', 'Otras cosas'],
+  ['soporte', 'Soporte'],
 ];
 
 export const CALENDAR_CATEGORIES = [
@@ -53,3 +54,15 @@ export const NOTE_CATEGORIES = [
   'Música/Libros',
   'Nota rápida',
 ];
+
+export const SUPPORT_CATEGORIES = [
+  'Error',
+  'Idea',
+];
+
+export const SUPPORT_STATUSES = [
+  'abierto',
+  'en revisión',
+  'resuelto',
+];
+

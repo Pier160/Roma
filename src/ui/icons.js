@@ -21,6 +21,9 @@ export const ICO = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   cal: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/>',
   note: '<path d="M6 3.5h9l4 4V20.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-16a1 1 0 0 1 1-1z"/><path d="M14.5 3.5V8H19"/><path d="M8.5 12.5h7M8.5 16h5"/>',
+  support: '<path d="M4 13v-1a8 8 0 0 1 16 0v1"/><path d="M4 13a2 2 0 0 0-2 2v1.5a2 2 0 0 0 2 2h1.5v-5.5H4zM20 13h-1.5v5.5H20a2 2 0 0 0 2-2V15a2 2 0 0 0-2-2z"/><path d="M18.5 18.5a3.5 3.5 0 0 1-3.5 3.5h-2.5"/>',
+  shield: '<path d="M12 3l7.5 3v5.5c0 4.8-3.2 8.9-7.5 10.5-4.3-1.6-7.5-5.7-7.5-10.5V6L12 3z"/><path d="M9.5 12.2l1.8 1.8 3.6-3.8"/>',
+  reply: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5V20"/>',
 };
 
 export const I = (name, fill = false) =>

@@ -136,6 +136,25 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['ownerId', 'spaceId', 'authorName', 'category', 'title', 'message', 'status', 'created_at', 'updated_at'])
+        && data.keys().hasOnly(['ownerId', 'spaceId', 'authorName', 'category', 'title', 'message', 'status', 'adminReply', 'repliedBy', 'repliedAt', 'created_at', 'updated_at'])
+        && isValidId(data.ownerId)
+        && isValidSpaceId(data.spaceId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.category is string && data.category.size() <= 20
+        && data.category in ['Error', 'Idea']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 4000
+        && data.status is string && data.status.size() <= 20
+        && data.status in ['abierto', 'en revisión', 'resuelto']
+        && (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() >= 1 && data.adminReply.size() <= 4000))
+        && (!('repliedBy' in data) || isValidId(data.repliedBy))
+        && (!('repliedAt' in data) || data.repliedAt is timestamp)
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
     match /user_profiles/{userId} {
       allow get: if isValidId(userId) && isOwnerUid(userId);
       allow list: if false;
@@ -267,6 +286,47 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['imageData', 'updatedBy', 'updatedAt']);
       allow delete: if false;
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (isAdmin() || (isSignedIn() && (isSharedSpace(existing()) || existing().ownerId == request.auth.uid)));
+      allow list: if isAdmin() || (isSignedIn() && existing().spaceId == 'romina');
+      allow create: if isVerifiedUser()
+        && isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'abierto'
+        && !('adminReply' in incoming())
+        && !('repliedBy' in incoming())
+        && !('repliedAt' in incoming())
+        && incoming().created_at == request.time
+        && incoming().updated_at == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().created_at == existing().created_at
+        && incoming().updated_at == request.time
+        && (
+          (
+            isAdmin()
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at'])
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'repliedBy', 'repliedAt', 'updated_at'])
+                && 'adminReply' in incoming()
+                && incoming().repliedBy == request.auth.uid
+                && incoming().repliedAt == request.time
+              )
+            )
+          )
+          || (
+            existing().ownerId == request.auth.uid
+            && existing().status != 'resuelto'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'message', 'updated_at'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(ticketId) && (isAdmin() || (existing().ownerId == request.auth.uid && existing().status == 'abierto'));
     }
   }
 }
