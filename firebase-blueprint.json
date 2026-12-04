@@ -31,13 +31,18 @@
     },
     "CalendarEvent": {
       "title": "CalendarEvent",
-      "description": "Evento o plan personal del calendario.",
+      "description": "Evento o plan del calendario compartido del espacio de Romina.",
       "type": "object",
       "properties": {
         "ownerId": {
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "spaceId": {
+          "type": "string",
+          "enum": ["romina"],
+          "maxLength": 32
         },
         "title": {
           "type": "string",
@@ -76,17 +81,22 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "title", "event_date", "category", "status", "created_at", "updated_at"]
+      "required": ["ownerId", "spaceId", "title", "event_date", "category", "status", "created_at", "updated_at"]
     },
     "JournalEntry": {
       "title": "JournalEntry",
-      "description": "Página personal del diario.",
+      "description": "Página del diario compartido del espacio de Romina.",
       "type": "object",
       "properties": {
         "ownerId": {
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "spaceId": {
+          "type": "string",
+          "enum": ["romina"],
+          "maxLength": 32
         },
         "title": {
           "type": "string",
@@ -120,17 +130,22 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "title", "entry_date", "mood", "content", "is_favorite", "created_at", "updated_at"]
+      "required": ["ownerId", "spaceId", "title", "entry_date", "mood", "content", "is_favorite", "created_at", "updated_at"]
     },
     "Photo": {
       "title": "Photo",
-      "description": "Foto comprimida almacenada en la galería personal.",
+      "description": "Foto comprimida almacenada en la galería compartida del espacio de Romina.",
       "type": "object",
       "properties": {
         "ownerId": {
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "spaceId": {
+          "type": "string",
+          "enum": ["romina"],
+          "maxLength": 32
         },
         "title": {
           "type": "string",
@@ -164,17 +179,22 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "title", "album", "path", "created_at", "updated_at"]
+      "required": ["ownerId", "spaceId", "title", "album", "path", "created_at", "updated_at"]
     },
     "PersonalItem": {
       "title": "PersonalItem",
-      "description": "Nota, deseo, lugar o recomendación personal.",
+      "description": "Nota, deseo, lugar o recomendación compartida en el espacio de Romina.",
       "type": "object",
       "properties": {
         "ownerId": {
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "spaceId": {
+          "type": "string",
+          "enum": ["romina"],
+          "maxLength": 32
         },
         "title": {
           "type": "string",
@@ -208,7 +228,7 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "title", "category", "status", "created_at", "updated_at"]
+      "required": ["ownerId", "spaceId", "title", "category", "status", "created_at", "updated_at"]
     },
     "SiteSetting": {
       "title": "SiteSetting",
@@ -240,19 +260,19 @@
     },
     "/calendar_events/{eventId}": {
       "schema": { "$ref": "#/entities/CalendarEvent" },
-      "description": "Eventos del calendario por usuario."
+      "description": "Eventos del calendario compartidos en el espacio de Romina."
     },
     "/journal_entries/{entryId}": {
       "schema": { "$ref": "#/entities/JournalEntry" },
-      "description": "Entradas del diario por usuario."
+      "description": "Entradas del diario compartidas en el espacio de Romina."
     },
     "/photos/{photoId}": {
       "schema": { "$ref": "#/entities/Photo" },
-      "description": "Fotos de la galería por usuario."
+      "description": "Fotos de la galería compartidas en el espacio de Romina."
     },
     "/personal_items/{itemId}": {
       "schema": { "$ref": "#/entities/PersonalItem" },
-      "description": "Notas y deseos personales por usuario."
+      "description": "Notas y deseos compartidos en el espacio de Romina."
     },
     "/site_settings/{settingId}": {
       "schema": { "$ref": "#/entities/SiteSetting" },

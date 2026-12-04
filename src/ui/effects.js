@@ -252,22 +252,82 @@ function initYtm() {
   document.body.append(a);
 }
 
+function initAssistantLogo() {
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const size = 128;
+      const src = document.createElement('canvas');
+      src.width = img.naturalWidth;
+      src.height = img.naturalHeight;
+      const sctx = src.getContext('2d');
+      sctx.drawImage(img, 0, 0);
+      const imgData = sctx.getImageData(0, 0, src.width, src.height);
+      const { data, width, height } = imgData;
+
+      let minX = width;
+      let maxX = 0;
+      let minY = height;
+      let maxY = 0;
+
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const p = (y * width + x) * 4;
+          const lum = (data[p] + data[p + 1] + data[p + 2]) / 3;
+          const val = Math.min(255, Math.round(lum * (data[p + 3] / 255)));
+          data[p] = 255;
+          data[p + 1] = 255;
+          data[p + 2] = 255;
+          data[p + 3] = val < 28 ? 0 : Math.min(255, Math.round(((val - 28) / 227) * 255));
+          if (data[p + 3] > 20) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX <= minX || maxY <= minY) return;
+      sctx.putImageData(imgData, 0, 0);
+
+      const sw = maxX - minX + 1;
+      const sh = maxY - minY + 1;
+      const out = document.createElement('canvas');
+      out.width = size;
+      out.height = size;
+      const octx = out.getContext('2d');
+      const scale = Math.min((size - 8) / sw, (size - 8) / sh);
+      const dw = Math.max(1, Math.round(sw * scale));
+      const dh = Math.max(1, Math.round(sh * scale));
+      octx.imageSmoothingEnabled = true;
+      octx.imageSmoothingQuality = 'high';
+      octx.drawImage(src, minX, minY, sw, sh, (size - dw) / 2, (size - dh) / 2, dw, dh);
+
+      const url = out.toDataURL('image/png');
+      document.documentElement.style.setProperty('--ast-logo-mask', `url("${url}")`);
+    } catch {}
+  };
+  img.src = '/assets/aistudio/image_96f8ff46.png';
+}
+
 function initAssistant() {
+  initAssistantLogo();
+
   const btn = document.createElement('button');
   btn.id = 'ast-btn';
   btn.type = 'button';
-  btn.title = 'Asistente virtual';
-  btn.setAttribute('aria-label', 'Abrir asistente virtual');
-  btn.innerHTML = I('spark', true);
+  btn.title = 'Venom';
+  btn.setAttribute('aria-label', 'Abrir Venom');
+  btn.innerHTML = '<span class="ast-logo" aria-hidden="true"></span>';
 
   const panel = document.createElement('section');
   panel.id = 'ast-panel';
-  panel.setAttribute('aria-label', 'Asistente virtual');
+  panel.setAttribute('aria-label', 'Venom');
   panel.innerHTML = `<div class="ast-hd">
-      <h2>${I('spark', true)} Asistente</h2>
+      <h2><span class="ast-logo" aria-hidden="true"></span> Venom</h2>
       <div class="ast-acts">
         <button type="button" class="btn2 icon-btn" id="ast-clr" title="Nueva conversación" aria-label="Nueva conversación">${I('trash')}</button>
-        <button type="button" class="btn2 icon-btn" id="ast-x" title="Cerrar" aria-label="Cerrar asistente">${I('close')}</button>
+        <button type="button" class="btn2 icon-btn" id="ast-x" title="Cerrar" aria-label="Cerrar Venom">${I('close')}</button>
       </div>
     </div>
     <div class="ast-log" id="ast-log"></div>
@@ -297,7 +357,7 @@ function initAssistant() {
   const render = () => {
     if (!msgs.length) {
       log.innerHTML = `<div class="ast-empty">
-        <p style="margin:0;color:var(--ink)">Hola, Romina. Estoy aquí cuando necesites ordenar ideas, planear tu día o inspirarte.</p>
+        <p style="margin:0;color:var(--ink)">Hola, Romina. Soy Venom, y estoy aquí cuando necesites ordenar ideas, planear tu día o inspirarte.</p>
         <div class="ast-sug">${SUGGESTIONS.map((s) => `<button type="button" class="btn2" data-sg="${esc(s)}">${esc(s)}</button>`).join('')}</div>
       </div>`;
     } else {
@@ -366,11 +426,16 @@ function initAssistant() {
       } catch {}
       if (!res.ok) throw new Error(data.error || `Error del servidor (${res.status}).`);
       const reply = typeof data.reply === 'string' ? data.reply.trim() : '';
-      if (!reply) throw new Error(data.error || 'No se recibió una respuesta válida de la asistente.');
+      if (!reply) throw new Error(data.error || 'No se recibió una respuesta válida de Venom.');
       msgs.push({ role: 'model', text: reply });
       ls.set('r:ast', msgs.slice(-30));
     } catch (e) {
-      errEl.textContent = e.message || 'Ocurrió un error al consultar a la asistente.';
+      if (msgs.length && msgs[msgs.length - 1]?.role === 'user') {
+        msgs.pop();
+        ls.set('r:ast', msgs.slice(-30));
+      }
+      if (!inp.value) inp.value = t;
+      errEl.textContent = e.message || 'Ocurrió un error al consultar a Venom.';
     } finally {
       busy = false;
       goBtn.disabled = false;

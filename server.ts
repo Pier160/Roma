@@ -469,11 +469,14 @@ async function generateWithRetry(ai: GoogleGenAI, params: any, maxRetries = 2) {
     try {
       return await ai.models.generateContent(params);
     } catch (err: any) {
-      const status = err?.status ?? err?.statusCode;
-      const retryable = status === 429 || (status >= 500 && status < 600);
+      const status = Number(err?.status ?? err?.statusCode ?? err?.error?.code ?? 0);
+      const retryable =
+        status === 429 ||
+        (status >= 500 && status < 600) ||
+        (!status && /fetch|network|timeout|ECONNRESET|ETIMEDOUT/i.test(String(err?.message || '')));
       if (!retryable || attempt >= maxRetries) throw err;
       attempt += 1;
-      await new Promise((r) => setTimeout(r, 400 * attempt));
+      await new Promise((r) => setTimeout(r, 500 * attempt));
     }
   }
 }
@@ -487,16 +490,28 @@ app.post('/api/assistant', async (req, res) => {
   }
 
   const rawMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
-  const messages = rawMessages
+  const filtered = rawMessages
     .filter((m: any) => m && typeof m.text === 'string' && m.text.trim())
     .slice(-20)
     .map((m: any) => ({
       role: m.role === 'model' ? 'model' : 'user',
-      parts: [{ text: m.text.trim() }],
+      text: m.text.trim().slice(0, 6000),
     }));
 
+  // Ensure alternating turns starting with 'user'
+  const messages: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+  for (const item of filtered) {
+    if (!messages.length && item.role === 'model') continue;
+    const prev = messages[messages.length - 1];
+    if (prev && prev.role === item.role) {
+      prev.parts.push({ text: item.text });
+    } else {
+      messages.push({ role: item.role, parts: [{ text: item.text }] });
+    }
+  }
+
   if (!messages.length) {
-    return res.status(400).json({ error: 'Escribe un mensaje para la asistente.' });
+    return res.status(400).json({ error: 'Escribe un mensaje para Venom.' });
   }
 
   const ctx = req.body?.context && typeof req.body.context === 'object' ? req.body.context : null;
@@ -530,7 +545,7 @@ app.post('/api/assistant', async (req, res) => {
   }
 
   const systemInstruction = [
-    'Eres la asistente virtual personal de "El espacio de Romina".',
+    'Eres Venom, el asistente virtual personal de "El espacio de Romina".',
     'Responde siempre en español con un tono cálido, cercano, sereno, práctico y elegante.',
     'Ayudas a Romina a organizar su calendario, encontrar inspiración para su diario, ordenar ideas o notas, y resolver dudas del día a día.',
     'Sé clara y concisa (idealmente 1 a 3 párrafos breves o listas puntuales cuando convenga).',
@@ -540,36 +555,77 @@ app.post('/api/assistant', async (req, res) => {
     .join('\n\n');
 
   try {
-    const response = await generateWithRetry(ai, {
-      model: 'gemini-4-hydrogen',
-      contents: messages,
-      config: { systemInstruction },
-    });
+    let response;
+    try {
+      response = await generateWithRetry(ai, {
+        model: 'gemini-4-hydrogen',
+        contents: messages,
+        config: { systemInstruction },
+      });
+    } catch (primaryErr: any) {
+      const primaryStatus = Number(primaryErr?.status ?? primaryErr?.statusCode ?? primaryErr?.error?.code ?? 0);
+      const canFallback = primaryStatus === 404 || primaryStatus === 503 || primaryStatus === 500 || primaryStatus === 504;
+      if (!canFallback) throw primaryErr;
+      response = await generateWithRetry(
+        ai,
+        {
+          model: 'gemini-3.1-flash-lite',
+          contents: messages,
+          config: { systemInstruction },
+        },
+        1
+      );
+    }
+
     const reply = (response.text ?? '').trim();
     if (!reply) {
-      return res.status(502).json({ error: 'No se recibió respuesta de la asistente.' });
+      return res.status(502).json({ error: 'No se recibió respuesta de Venom.' });
     }
     return res.json({ reply });
   } catch (err: any) {
-    const status = err?.status ?? err?.statusCode ?? 500;
-    const msg = String(err?.message || 'Error al consultar la asistente.');
-    if (status === 400 || status === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
-      return res.status(status === 403 ? 403 : 400).json({
+    const rawStatus = Number(err?.status ?? err?.statusCode ?? err?.error?.code ?? 0);
+    const msg = String(err?.message || 'Error al consultar a Venom.');
+    if (rawStatus === 400 || rawStatus === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+      return res.status(rawStatus === 403 ? 403 : 400).json({
         error: 'La clave de Gemini no es válida o no tiene permisos. Verifica Settings > Secrets.',
       });
     }
-    if (status === 429 || /RESOURCE_EXHAUSTED/i.test(msg)) {
+    if (rawStatus === 429 || /RESOURCE_EXHAUSTED/i.test(msg)) {
       return res.status(429).json({
         error: 'Se alcanzó el límite temporal de consultas gratuitas. Inténtalo de nuevo en unos momentos.',
       });
     }
+    if (rawStatus === 404 || /NOT_FOUND/i.test(msg)) {
+      console.error('Gemini model not found error:', err);
+      return res.status(404).json({
+        error: 'El modelo de Gemini no estuvo disponible. Intenta actualizar o redesplegar la aplicación.',
+      });
+    }
     console.error('Gemini assistant error:', err);
-    return res.status(500).json({ error: 'No se pudo conectar con la asistente en este momento.' });
+    const outStatus = rawStatus >= 400 && rawStatus < 600 ? rawStatus : 502;
+    return res.status(outStatus).json({
+      error: 'No se pudo conectar con Venom en este momento. Inténtalo de nuevo en unos segundos.',
+    });
   }
 });
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Ruta de API no encontrada.' });
+});
+
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (!req.path.startsWith('/api')) return next(err);
+  const status = Number(err?.status ?? err?.statusCode ?? 500);
+  if (err?.type === 'entity.parse.failed' || status === 400) {
+    return res.status(400).json({ error: 'Solicitud JSON inválida.' });
+  }
+  if (err?.type === 'entity.too.large' || status === 413) {
+    return res.status(413).json({ error: 'El mensaje enviado es demasiado grande.' });
+  }
+  console.error('API middleware error:', err);
+  return res.status(status >= 400 && status < 600 ? status : 500).json({
+    error: 'Error interno en el servidor.',
+  });
 });
 
 async function startServer() {

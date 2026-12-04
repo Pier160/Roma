@@ -267,6 +267,7 @@ export async function logout() {
 
 /* ---------- Persistencia en Firebase Firestore ---------- */
 const VALID_TABLES = new Set(['calendar_events', 'journal_entries', 'photos', 'personal_items']);
+const SHARED_SPACE_ID = 'romina';
 
 const cleanStr = (v, max = 5000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -297,6 +298,7 @@ function buildCreatePayload(table, row, uid) {
     const description = cleanStr(row.description, 4000);
     return {
       ownerId: uid,
+      spaceId: SHARED_SPACE_ID,
       title,
       event_date: eventDate,
       ...(eventTime ? { event_time: eventTime } : {}),
@@ -317,6 +319,7 @@ function buildCreatePayload(table, row, uid) {
     }
     return {
       ownerId: uid,
+      spaceId: SHARED_SPACE_ID,
       title,
       entry_date: entryDate,
       mood: cleanStr(row.mood, 30) || 'Tranquila',
@@ -337,6 +340,7 @@ function buildCreatePayload(table, row, uid) {
     const caption = cleanStr(row.caption, 1000);
     return {
       ownerId: uid,
+      spaceId: SHARED_SPACE_ID,
       title,
       ...(takenOn && /^\d{4}-\d{2}-\d{2}$/.test(takenOn) ? { taken_on: takenOn } : {}),
       album: cleanStr(row.album, 40) || 'Día a día',
@@ -357,6 +361,7 @@ function buildCreatePayload(table, row, uid) {
     const description = cleanStr(row.description, 4000);
     return {
       ownerId: uid,
+      spaceId: SHARED_SPACE_ID,
       title,
       category: cleanStr(row.category, 40) || 'Nota rápida',
       ...(url ? { url } : {}),
@@ -371,7 +376,7 @@ function buildCreatePayload(table, row, uid) {
 }
 
 function buildUpdatePayload(table, row) {
-  const patch = { updated_at: serverTimestamp() };
+  const patch = { spaceId: SHARED_SPACE_ID, updated_at: serverTimestamp() };
 
   if (table === 'calendar_events') {
     if (row.title !== undefined) {
@@ -467,9 +472,27 @@ export const db = {
     const fbUser = auth.currentUser;
     if (!fbUser) throw new Error('Debes iniciar sesión para continuar.');
     try {
-      const q = query(collection(firestore, table), where('ownerId', '==', fbUser.uid));
-      const snap = await getDocs(q);
-      const rows = snap.docs.map(mapDocSnapshot);
+      const colRef = collection(firestore, table);
+      const sharedSnap = await getDocs(query(colRef, where('spaceId', '==', SHARED_SPACE_ID)));
+      const byId = new Map();
+      for (const s of sharedSnap.docs) byId.set(s.id, mapDocSnapshot(s));
+
+      if (fbUser.email === 'newkevingc78@gmail.com') {
+        const ownSnap = await getDocs(query(colRef, where('ownerId', '==', fbUser.uid))).catch(() => null);
+        if (ownSnap) {
+          for (const s of ownSnap.docs) {
+            if (!byId.has(s.id)) byId.set(s.id, mapDocSnapshot(s));
+            if (s.data()?.spaceId !== SHARED_SPACE_ID) {
+              updateDoc(doc(firestore, table, s.id), {
+                spaceId: SHARED_SPACE_ID,
+                updated_at: serverTimestamp(),
+              }).catch(() => {});
+            }
+          }
+        }
+      }
+
+      const rows = Array.from(byId.values());
       if (!order) return rows;
       return [...rows].sort((a, b) => String(b[order] || '').localeCompare(String(a[order] || '')));
     } catch (error) {
