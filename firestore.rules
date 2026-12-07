@@ -34,8 +34,18 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.token.email == 'newkevingc78@gmail.com';
     }
 
+    function isSpaceOwner() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/site_settings/space_owner)
+        && get(/databases/$(database)/documents/site_settings/space_owner).data.ownerUid == request.auth.uid;
+    }
+
     function isSharedSpace(data) {
       return 'spaceId' in data && data.spaceId is string && data.spaceId == 'romina';
+    }
+
+    function isPublicDoc(data) {
+      return 'isPublic' in data && data.isPublic is bool && data.isPublic == true;
     }
 
     function isValidSpaceId(v) {
@@ -83,7 +93,7 @@ service cloud.firestore {
 
     function isValidJournalEntry(data) {
       return data.keys().hasAll(['ownerId', 'spaceId', 'title', 'entry_date', 'mood', 'content', 'is_favorite', 'created_at', 'updated_at'])
-        && data.keys().hasOnly(['ownerId', 'spaceId', 'title', 'entry_date', 'mood', 'content', 'is_favorite', 'created_at', 'updated_at'])
+        && data.keys().hasOnly(['ownerId', 'spaceId', 'title', 'entry_date', 'mood', 'content', 'is_favorite', 'isPublic', 'created_at', 'updated_at'])
         && isValidId(data.ownerId)
         && isValidSpaceId(data.spaceId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
@@ -92,13 +102,14 @@ service cloud.firestore {
         && data.mood in ['Feliz', 'Tranquila', 'Pensativa', 'Motivada', 'Cansada']
         && data.content is string && data.content.size() >= 1 && data.content.size() <= 40000
         && data.is_favorite is bool
+        && (!('isPublic' in data) || data.isPublic is bool)
         && data.created_at is timestamp
         && data.updated_at is timestamp;
     }
 
     function isValidPhoto(data) {
       return data.keys().hasAll(['ownerId', 'spaceId', 'title', 'album', 'path', 'created_at', 'updated_at'])
-        && data.keys().hasOnly(['ownerId', 'spaceId', 'title', 'taken_on', 'album', 'caption', 'path', 'created_at', 'updated_at'])
+        && data.keys().hasOnly(['ownerId', 'spaceId', 'title', 'taken_on', 'album', 'caption', 'path', 'isPublic', 'created_at', 'updated_at'])
         && isValidId(data.ownerId)
         && isValidSpaceId(data.spaceId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
@@ -107,13 +118,14 @@ service cloud.firestore {
         && data.album in ['Viajes', 'Día a día', 'Favoritas', 'Especiales']
         && (!('caption' in data) || (data.caption is string && data.caption.size() <= 1000))
         && isValidImageStr(data.path)
+        && (!('isPublic' in data) || data.isPublic is bool)
         && data.created_at is timestamp
         && data.updated_at is timestamp;
     }
 
     function isValidPersonalItem(data) {
       return data.keys().hasAll(['ownerId', 'spaceId', 'title', 'category', 'status', 'created_at', 'updated_at'])
-        && data.keys().hasOnly(['ownerId', 'spaceId', 'title', 'category', 'url', 'description', 'status', 'created_at', 'updated_at'])
+        && data.keys().hasOnly(['ownerId', 'spaceId', 'title', 'category', 'url', 'description', 'status', 'isPublic', 'created_at', 'updated_at'])
         && isValidId(data.ownerId)
         && isValidSpaceId(data.spaceId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
@@ -123,6 +135,7 @@ service cloud.firestore {
         && (!('description' in data) || (data.description is string && data.description.size() <= 4000))
         && data.status is string && data.status.size() <= 20
         && data.status in ['pendiente', 'cumplido']
+        && (!('isPublic' in data) || data.isPublic is bool)
         && data.created_at is timestamp
         && data.updated_at is timestamp;
     }
@@ -131,6 +144,15 @@ service cloud.firestore {
       return data.keys().hasAll(['imageData', 'updatedBy', 'updatedAt'])
         && data.keys().hasOnly(['imageData', 'updatedBy', 'updatedAt'])
         && isValidImageStr(data.imageData)
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSpaceOwnerSetting(data) {
+      return data.keys().hasAll(['ownerUid', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'updatedBy', 'updatedAt'])
+        && isValidId(data.ownerUid)
         && isValidId(data.updatedBy)
         && data.updatedBy == request.auth.uid
         && data.updatedAt is timestamp;
@@ -176,10 +198,17 @@ service cloud.firestore {
     }
 
     match /calendar_events/{eventId} {
-      allow get: if isValidId(eventId) && (isAdmin() || (isSignedIn() && (isSharedSpace(existing()) || existing().ownerId == request.auth.uid)));
-      allow list: if isAdmin() || (isSignedIn() && existing().spaceId == 'romina');
+      allow get: if isValidId(eventId) && (
+        isAdmin()
+        || (isSpaceOwner() && isSharedSpace(existing()))
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if isAdmin()
+        || (isSpaceOwner() && existing().spaceId == 'romina')
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid);
       allow create: if isVerifiedUser()
         && isValidId(eventId)
+        && (isAdmin() || isSpaceOwner())
         && isValidCalendarEvent(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().created_at == request.time
@@ -187,7 +216,7 @@ service cloud.firestore {
       allow update: if isVerifiedUser()
         && isValidId(eventId)
         && isValidCalendarEvent(incoming())
-        && (isAdmin() || isSharedSpace(existing()) || existing().ownerId == request.auth.uid)
+        && (isAdmin() || (isSpaceOwner() && isSharedSpace(existing())) || existing().ownerId == request.auth.uid)
         && incoming().ownerId == existing().ownerId
         && incoming().created_at == existing().created_at
         && incoming().updated_at == request.time
@@ -197,102 +226,185 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['spaceId', 'updated_at'])
         );
-      allow delete: if isVerifiedUser() && isValidId(eventId) && (isAdmin() || isSharedSpace(existing()) || existing().ownerId == request.auth.uid);
+      allow delete: if isVerifiedUser()
+        && isValidId(eventId)
+        && (isAdmin() || (isSpaceOwner() && isSharedSpace(existing())) || existing().ownerId == request.auth.uid);
     }
 
     match /journal_entries/{entryId} {
-      allow get: if isValidId(entryId) && (isAdmin() || (isSignedIn() && (isSharedSpace(existing()) || existing().ownerId == request.auth.uid)));
-      allow list: if isAdmin() || (isSignedIn() && existing().spaceId == 'romina');
+      allow get: if isValidId(entryId) && (
+        isAdmin()
+        || (isSpaceOwner() && isSharedSpace(existing()))
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+        || (isVerifiedUser() && isPublicDoc(existing()))
+      );
+      allow list: if isAdmin()
+        || (isSpaceOwner() && existing().spaceId == 'romina')
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+        || (isVerifiedUser() && existing().isPublic == true);
       allow create: if isVerifiedUser()
         && isValidId(entryId)
+        && (isAdmin() || isSpaceOwner())
         && isValidJournalEntry(incoming())
+        && 'isPublic' in incoming()
         && incoming().ownerId == request.auth.uid
         && incoming().created_at == request.time
         && incoming().updated_at == request.time;
       allow update: if isVerifiedUser()
         && isValidId(entryId)
         && isValidJournalEntry(incoming())
-        && (isAdmin() || isSharedSpace(existing()) || existing().ownerId == request.auth.uid)
+        && (isAdmin() || (isSpaceOwner() && isSharedSpace(existing())) || existing().ownerId == request.auth.uid)
         && incoming().ownerId == existing().ownerId
         && incoming().created_at == existing().created_at
         && incoming().updated_at == request.time
         && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'entry_date', 'mood', 'content', 'is_favorite', 'isPublic', 'spaceId', 'updated_at']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'entry_date', 'mood', 'content', 'is_favorite', 'spaceId', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'spaceId', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'updated_at']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['spaceId', 'updated_at'])
         );
-      allow delete: if isVerifiedUser() && isValidId(entryId) && (isAdmin() || isSharedSpace(existing()) || existing().ownerId == request.auth.uid);
+      allow delete: if isVerifiedUser()
+        && isValidId(entryId)
+        && (isAdmin() || (isSpaceOwner() && isSharedSpace(existing())) || existing().ownerId == request.auth.uid);
     }
 
     match /photos/{photoId} {
-      allow get: if isValidId(photoId) && (isAdmin() || (isSignedIn() && (isSharedSpace(existing()) || existing().ownerId == request.auth.uid)));
-      allow list: if isAdmin() || (isSignedIn() && existing().spaceId == 'romina');
+      allow get: if isValidId(photoId) && (
+        isAdmin()
+        || (isSpaceOwner() && isSharedSpace(existing()))
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+        || (isVerifiedUser() && isPublicDoc(existing()))
+      );
+      allow list: if isAdmin()
+        || (isSpaceOwner() && existing().spaceId == 'romina')
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+        || (isVerifiedUser() && existing().isPublic == true);
       allow create: if isVerifiedUser()
         && isValidId(photoId)
+        && (isAdmin() || isSpaceOwner())
         && isValidPhoto(incoming())
+        && 'isPublic' in incoming()
         && incoming().ownerId == request.auth.uid
         && incoming().created_at == request.time
         && incoming().updated_at == request.time;
       allow update: if isVerifiedUser()
         && isValidId(photoId)
         && isValidPhoto(incoming())
-        && (isAdmin() || isSharedSpace(existing()) || existing().ownerId == request.auth.uid)
+        && (isAdmin() || (isSpaceOwner() && isSharedSpace(existing())) || existing().ownerId == request.auth.uid)
         && incoming().ownerId == existing().ownerId
         && incoming().created_at == existing().created_at
         && incoming().updated_at == request.time
         && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'taken_on', 'album', 'caption', 'isPublic', 'spaceId', 'updated_at']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'taken_on', 'album', 'caption', 'spaceId', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'spaceId', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'updated_at']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['spaceId', 'updated_at'])
         );
-      allow delete: if isVerifiedUser() && isValidId(photoId) && (isAdmin() || isSharedSpace(existing()) || existing().ownerId == request.auth.uid);
+      allow delete: if isVerifiedUser()
+        && isValidId(photoId)
+        && (isAdmin() || (isSpaceOwner() && isSharedSpace(existing())) || existing().ownerId == request.auth.uid);
     }
 
     match /personal_items/{itemId} {
-      allow get: if isValidId(itemId) && (isAdmin() || (isSignedIn() && (isSharedSpace(existing()) || existing().ownerId == request.auth.uid)));
-      allow list: if isAdmin() || (isSignedIn() && existing().spaceId == 'romina');
+      allow get: if isValidId(itemId) && (
+        isAdmin()
+        || (isSpaceOwner() && isSharedSpace(existing()))
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+        || (isVerifiedUser() && isPublicDoc(existing()))
+      );
+      allow list: if isAdmin()
+        || (isSpaceOwner() && existing().spaceId == 'romina')
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+        || (isVerifiedUser() && existing().isPublic == true);
       allow create: if isVerifiedUser()
         && isValidId(itemId)
+        && (isAdmin() || isSpaceOwner())
         && isValidPersonalItem(incoming())
+        && 'isPublic' in incoming()
         && incoming().ownerId == request.auth.uid
         && incoming().created_at == request.time
         && incoming().updated_at == request.time;
       allow update: if isVerifiedUser()
         && isValidId(itemId)
         && isValidPersonalItem(incoming())
-        && (isAdmin() || isSharedSpace(existing()) || existing().ownerId == request.auth.uid)
+        && (isAdmin() || (isSpaceOwner() && isSharedSpace(existing())) || existing().ownerId == request.auth.uid)
         && incoming().ownerId == existing().ownerId
         && incoming().created_at == existing().created_at
         && incoming().updated_at == request.time
         && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'url', 'description', 'status', 'isPublic', 'spaceId', 'updated_at']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'url', 'description', 'status', 'spaceId', 'updated_at']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'spaceId', 'updated_at']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'spaceId', 'updated_at']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'updated_at']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['spaceId', 'updated_at'])
         );
-      allow delete: if isVerifiedUser() && isValidId(itemId) && (isAdmin() || isSharedSpace(existing()) || existing().ownerId == request.auth.uid);
+      allow delete: if isVerifiedUser()
+        && isValidId(itemId)
+        && (isAdmin() || (isSpaceOwner() && isSharedSpace(existing())) || existing().ownerId == request.auth.uid);
     }
 
     match /site_settings/{settingId} {
-      allow get: if isValidId(settingId) && settingId == 'landing_portrait';
+      allow get: if isValidId(settingId) && (
+        settingId == 'landing_portrait'
+        || (
+          settingId == 'space_owner'
+          && isVerifiedUser()
+          && (isAdmin() || resource == null || existing().ownerUid == request.auth.uid)
+        )
+      );
       allow list: if false;
-      allow create: if isVerifiedUser()
-        && isValidId(settingId)
-        && settingId == 'landing_portrait'
-        && isValidSiteSetting(incoming())
-        && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser()
-        && isValidId(settingId)
-        && settingId == 'landing_portrait'
-        && isValidSiteSetting(incoming())
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['imageData', 'updatedBy', 'updatedAt']);
-      allow delete: if false;
+      allow create: if isVerifiedUser() && isValidId(settingId) && (
+        (
+          settingId == 'landing_portrait'
+          && (isAdmin() || isSpaceOwner())
+          && isValidSiteSetting(incoming())
+          && incoming().updatedAt == request.time
+        )
+        || (
+          settingId == 'space_owner'
+          && !exists(/databases/$(database)/documents/site_settings/space_owner)
+          && isValidSpaceOwnerSetting(incoming())
+          && (isAdmin() || incoming().ownerUid == request.auth.uid)
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+        )
+      );
+      allow update: if isVerifiedUser() && isValidId(settingId) && (
+        (
+          settingId == 'landing_portrait'
+          && (isAdmin() || isSpaceOwner())
+          && isValidSiteSetting(incoming())
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['imageData', 'updatedBy', 'updatedAt'])
+        )
+        || (
+          settingId == 'space_owner'
+          && isAdmin()
+          && isValidSpaceOwnerSetting(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'updatedBy', 'updatedAt'])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(settingId) && settingId == 'space_owner';
     }
 
     match /support_tickets/{ticketId} {
-      allow get: if isValidId(ticketId) && (isAdmin() || (isSignedIn() && (isSharedSpace(existing()) || existing().ownerId == request.auth.uid)));
-      allow list: if isAdmin() || (isSignedIn() && existing().spaceId == 'romina');
+      allow get: if isValidId(ticketId) && (
+        isAdmin()
+        || (isSpaceOwner() && isSharedSpace(existing()))
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if isAdmin()
+        || (isSpaceOwner() && existing().spaceId == 'romina')
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid);
       allow create: if isVerifiedUser()
         && isValidId(ticketId)
+        && (isAdmin() || isSpaceOwner())
         && isValidSupportTicket(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().status == 'abierto'

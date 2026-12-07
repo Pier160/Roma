@@ -1222,7 +1222,23 @@ function buildCarnageSvg() {
   </svg>`;
 }
 
-function createSupportMascot({ id, title, ariaLabel, svgMarkup, naturalFacingLeft, phrases, startPos, partnerRef }) {
+function createSupportMascot({
+  id,
+  role,
+  title,
+  ariaLabel,
+  svgMarkup,
+  naturalFacingLeft,
+  phrases,
+  seekQuips,
+  fightQuips,
+  winQuips,
+  loseQuips,
+  startPos,
+  partnerRef,
+  brawl,
+  onFrameCheck,
+}) {
   const wrap = document.createElement('button');
   wrap.id = id;
   wrap.className = 'sup-chibi';
@@ -1243,13 +1259,35 @@ function createSupportMascot({ id, title, ariaLabel, svgMarkup, naturalFacingLef
   aura.className = 'sup-chibi-aura';
   aura.setAttribute('aria-hidden', 'true');
 
-  body.append(aura);
+  const crown = document.createElement('span');
+  crown.className = 'sup-win-crown';
+  crown.setAttribute('aria-hidden', 'true');
+  crown.innerHTML = `<svg viewBox="0 0 36 26" width="100%" height="100%">
+    <path d="M4 21 L2 8 L11 14 L18 3 L25 14 L34 8 L32 21 Z" fill="#ffb703" stroke="#09090b" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="18" cy="3.5" r="2.2" fill="#fff3b0" stroke="#09090b" stroke-width="1.2"/>
+    <circle cx="3" cy="7.5" r="1.8" fill="#ff6b00" stroke="#09090b" stroke-width="1.1"/>
+    <circle cx="33" cy="7.5" r="1.8" fill="#ff6b00" stroke="#09090b" stroke-width="1.1"/>
+  </svg>`;
+
+  const koStars = document.createElement('span');
+  koStars.className = 'sup-ko-stars';
+  koStars.setAttribute('aria-hidden', 'true');
+  koStars.innerHTML = `<svg viewBox="0 0 56 22" width="100%" height="100%">
+    <path d="M10 11 L12 6 L14 11 L19 13 L14 15 L12 20 L10 15 L5 13 Z" fill="#ff9f1c" stroke="#09090b" stroke-width="1"/>
+    <path d="M28 5 L29.5 1.5 L31 5 L34.5 6.5 L31 8 L29.5 11.5 L28 8 L24.5 6.5 Z" fill="#ffffff" stroke="#09090b" stroke-width="0.9"/>
+    <path d="M44 12 L45.6 8 L47.2 12 L51 13.6 L47.2 15.2 L45.6 19 L44 15.2 L40.2 13.6 Z" fill="#ff6b00" stroke="#09090b" stroke-width="1"/>
+  </svg>`;
+
+  body.append(aura, crown, koStars);
   body.insertAdjacentHTML('beforeend', svgMarkup);
   wrap.append(bubble, body);
   document.body.append(wrap);
 
   const legsEl = body.querySelector('.sym-legs');
   let phraseIdx = 0;
+  let quipIdx = 0;
+  let winIdx = 0;
+  let loseIdx = 0;
   let hideTimer = null;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1279,26 +1317,25 @@ function createSupportMascot({ id, title, ariaLabel, svgMarkup, naturalFacingLef
   let pauseUntil = 0;
   let boostUntil = 0;
   let spinEnd = 0;
+  let spinDir = 1;
   let lastSpark = 0;
   let legPhase = 0;
 
-  const state = {
-    getX: () => x,
-    getY: () => y,
-  };
+  const faceToward = (dx) => (naturalFacingLeft ? (dx >= 0 ? -1 : 1) : (dx >= 0 ? 1 : -1));
 
-  const pickTarget = (farFromCurrent = false) => {
+  const pickTarget = (farFromCurrent = false, pushSide = 0) => {
     const b = getBounds();
-    const other = partnerRef();
     let nx = b.minX + Math.random() * (b.maxX - b.minX);
     let ny = b.minY + Math.random() * (b.maxY - b.minY);
-    if (farFromCurrent && b.maxX - b.minX > 140) {
-      for (let i = 0; i < 6; i++) {
+    if (pushSide !== 0 && b.maxX - b.minX > 160) {
+      const halfSpan = (b.maxX - b.minX) * 0.42;
+      nx = pushSide < 0 ? b.minX + Math.random() * halfSpan : b.maxX - Math.random() * halfSpan;
+      ny = b.minY + Math.random() * (b.maxY - b.minY);
+    } else if (farFromCurrent && b.maxX - b.minX > 140) {
+      for (let i = 0; i < 5; i++) {
         const candX = b.minX + Math.random() * (b.maxX - b.minX);
         const candY = b.minY + Math.random() * (b.maxY - b.minY);
-        const farSelf = Math.hypot(candX - x, candY - y) > Math.min(innerWidth, innerHeight) * 0.3;
-        const farOther = !other || Math.hypot(candX - other.getX(), candY - other.getY()) > 130;
-        if (farSelf && farOther) {
+        if (Math.hypot(candX - x, candY - y) > Math.min(innerWidth, innerHeight) * 0.28) {
           nx = candX;
           ny = candY;
           break;
@@ -1339,6 +1376,89 @@ function createSupportMascot({ id, title, ariaLabel, svgMarkup, naturalFacingLef
     bubble.classList.toggle('flip-y', y < 140 && y < b.maxY - 60);
   };
 
+  const showBubbleText = (text, duration = 4200) => {
+    updateBubblePlacement();
+    bubble.textContent = text;
+    bubble.classList.add('show');
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => bubble.classList.remove('show'), duration);
+  };
+
+  const triggerHitShake = () => {
+    wrap.classList.remove('clash-hit');
+    void wrap.offsetWidth;
+    wrap.classList.add('clash-hit');
+  };
+
+  const triggerSpin = (now, dir = 1) => {
+    spinDir = dir;
+    spinEnd = now + 480;
+  };
+
+  const clearCombatClasses = () => {
+    wrap.classList.remove('seeking', 'fighting', 'clash-hit', 'winner', 'loser');
+  };
+
+  const state = {
+    getCenter: () => {
+      const b = getBounds();
+      return { x: x + b.bw * 0.5, y: y + b.bh * 0.5, bw: b.bw, bh: b.bh };
+    },
+    startSeek: () => {
+      pauseUntil = 0;
+      clearCombatClasses();
+      wrap.classList.add('seeking');
+      if (seekQuips?.length) {
+        showBubbleText(seekQuips[quipIdx % seekQuips.length], 2000);
+      }
+    },
+    startFight: () => {
+      pauseUntil = 0;
+      clearCombatClasses();
+      wrap.classList.add('fighting');
+      if (fightQuips?.length) {
+        showBubbleText(fightQuips[quipIdx % fightQuips.length], 2100);
+        quipIdx += 1;
+      }
+    },
+    hitShake: () => {
+      triggerHitShake();
+    },
+    spinAttack: (now, dir = 1) => {
+      triggerSpin(now, dir);
+    },
+    showResult: (won, now) => {
+      wrap.classList.remove('seeking', 'fighting', 'clash-hit');
+      if (won) {
+        wrap.classList.add('winner');
+        triggerSpin(now, 1);
+        if (winQuips?.length) {
+          showBubbleText(winQuips[winIdx % winQuips.length], 2300);
+          winIdx += 1;
+        }
+      } else {
+        wrap.classList.add('loser');
+        triggerHitShake();
+        if (loseQuips?.length) {
+          showBubbleText(loseQuips[loseIdx % loseQuips.length], 2300);
+          loseIdx += 1;
+        }
+      }
+    },
+    endFight: (awaySide, now) => {
+      clearCombatClasses();
+      vx = awaySide * 4.8;
+      vy = (Math.random() - 0.5) * 3.4;
+      boostUntil = now + 1150;
+      triggerSpin(now, awaySide >= 0 ? 1 : -1);
+      pauseUntil = 0;
+      pickTarget(true, awaySide);
+    },
+    clearFight: () => {
+      clearCombatClasses();
+    },
+  };
+
   wrap.onmouseenter = () => {
     hovered = true;
   };
@@ -1350,12 +1470,8 @@ function createSupportMascot({ id, title, ariaLabel, svgMarkup, naturalFacingLef
     wrap.classList.remove('hop');
     void wrap.offsetWidth;
     wrap.classList.add('hop');
-    updateBubblePlacement();
-    bubble.textContent = phrases[phraseIdx % phrases.length];
+    showBubbleText(phrases[phraseIdx % phrases.length], 4200);
     phraseIdx += 1;
-    bubble.classList.add('show');
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => bubble.classList.remove('show'), 4200);
 
     if (!reducedMotion) {
       const b = getBounds();
@@ -1365,9 +1481,9 @@ function createSupportMascot({ id, title, ariaLabel, svgMarkup, naturalFacingLef
       }
       const now = performance.now();
       boostUntil = now + 1500;
-      spinEnd = now + 520;
+      triggerSpin(now, vx >= 0 ? 1 : -1);
       pauseUntil = 0;
-      pickTarget(true);
+      if (brawl?.phase === 'roam') pickTarget(true);
     }
   };
 
@@ -1385,74 +1501,188 @@ function createSupportMascot({ id, title, ariaLabel, svgMarkup, naturalFacingLef
     let prevT = performance.now();
     const tick = (t) => {
       if (!document.body.classList.contains('sup-theme')) {
+        if (brawl) {
+          brawl.phase = 'roam';
+          brawl.nextSeekAt = 0;
+        }
+        clearCombatClasses();
         prevT = t;
         requestAnimationFrame(tick);
         return;
       }
 
+      if (onFrameCheck) onFrameCheck(t);
+
       const dt = Math.min(34, Math.max(8, t - prevT)) / 16.667;
       prevT = t;
       const b = getBounds();
 
-      const dx = tx - x;
-      const dy = ty - y;
-      const dist = Math.hypot(dx, dy);
+      let speed = 0;
+      let isFlying = false;
+      let tilt = 0;
+      let hoverY = 0;
 
-      if (hovered) {
-        vx *= Math.pow(0.82, dt);
-        vy *= Math.pow(0.82, dt);
-      } else if (t < pauseUntil) {
-        vx *= Math.pow(0.88, dt);
-        vy *= Math.pow(0.88, dt);
-      } else if (dist < 24) {
-        pauseUntil = t + 850 + Math.random() * 1400;
-        if (Math.random() < 0.28) spinEnd = t + 520;
-        pickTarget(true);
+      if (brawl?.phase === 'fight') {
+        wrap.classList.add('fighting');
+        wrap.classList.add('flying');
+        const elapsed = Math.max(0, t - brawl.startTime);
+        const progress = Math.min(1, elapsed / brawl.duration);
+        const mySide = role === 'venom' ? brawl.venomSide : -brawl.venomSide;
+        const isWinner = brawl.winner === role;
+        const phaseOffset = role === 'venom' ? 0 : Math.PI;
+
+        let targetCX;
+        let targetCY;
+        if (progress < 0.24) {
+          // Fase 1: Choque inicial
+          const gap = 28 - Math.sin((progress / 0.24) * Math.PI) * 10;
+          targetCX = brawl.cx + mySide * gap;
+          targetCY = brawl.cy + Math.sin(elapsed * 0.03 + phaseOffset) * 6;
+          hoverY = Math.sin(elapsed * 0.045 + phaseOffset) * 4;
+        } else if (progress < 0.58) {
+          // Fase 2: Intercambio ágil + salto acrobático intercambiando lados
+          const sub = (progress - 0.24) / 0.34;
+          const leap = Math.sin(sub * Math.PI);
+          const gap = 34 - Math.sin(elapsed * 0.025) * 14;
+          const lunge = Math.sin(elapsed * 0.032 + phaseOffset) * 13;
+          targetCX = brawl.cx + mySide * gap + lunge;
+          targetCY = brawl.cy + Math.cos(elapsed * 0.036 + phaseOffset) * 12;
+          hoverY = (role === 'venom' ? -1 : 1) * leap * 24 + Math.sin(elapsed * 0.045) * 4;
+        } else if (progress < 0.78) {
+          // Fase 3: Golpe decisivo del ganador aleatorio
+          const fin = (progress - 0.58) / 0.2;
+          if (isWinner) {
+            const strike = Math.sin(fin * Math.PI);
+            targetCX = brawl.cx + mySide * (32 - strike * 26);
+            targetCY = brawl.cy - strike * 10;
+            hoverY = -strike * 14;
+          } else {
+            const knock = Math.min(1, fin * 1.45);
+            targetCX = brawl.cx + mySide * (30 + knock * 62);
+            targetCY = brawl.cy + knock * 14;
+            hoverY = -Math.sin(knock * Math.PI) * 16;
+          }
+        } else {
+          // Fase 4: Separación hacia postura final
+          const settle = (progress - 0.78) / 0.22;
+          targetCX = brawl.cx + mySide * (isWinner ? 48 : 88 + settle * 12);
+          targetCY = brawl.cy + (isWinner ? -6 : 12);
+          hoverY = isWinner ? -Math.sin(settle * Math.PI) * 8 : 0;
+        }
+
+        const desiredX = Math.min(b.maxX, Math.max(b.minX, targetCX - b.bw * 0.5));
+        const desiredY = Math.min(b.maxY, Math.max(b.minY, targetCY - b.bh * 0.5));
+        vx = (desiredX - x) * 0.3;
+        vy = (desiredY - y) * 0.3;
+        x += vx * dt;
+        y += vy * dt;
+
+        facing = faceToward(-mySide);
+        speed = Math.hypot(vx, vy) + 2.8;
+        isFlying = true;
+        tilt =
+          progress >= 0.58 && !isWinner
+            ? mySide * 22
+            : -mySide * (12 + Math.sin(elapsed * 0.034 + phaseOffset) * 9);
+      } else if (brawl?.phase === 'result') {
+        const mySide = role === 'venom' ? brawl.venomSide : -brawl.venomSide;
+        const isWinner = brawl.winner === role;
+        const targetCX = brawl.cx + mySide * (isWinner ? 46 : 96);
+        const targetCY = brawl.cy + (isWinner ? -8 : 14);
+        const desiredX = Math.min(b.maxX, Math.max(b.minX, targetCX - b.bw * 0.5));
+        const desiredY = Math.min(b.maxY, Math.max(b.minY, targetCY - b.bh * 0.5));
+        vx = (desiredX - x) * 0.14;
+        vy = (desiredY - y) * 0.14;
+        x += vx * dt;
+        y += vy * dt;
+        facing = faceToward(-mySide);
+        isFlying = isWinner;
+        hoverY = isWinner ? Math.sin(t * 0.012) * 6 : Math.sin(t * 0.008) * 2;
+        tilt = isWinner ? Math.sin(t * 0.01) * 6 : mySide * 10;
+      } else if (brawl?.phase === 'seek') {
+        wrap.classList.add('seeking');
+        wrap.classList.add('flying');
+        const other = partnerRef?.();
+        const oc = other ? other.getCenter() : { x: innerWidth * 0.5, y: innerHeight * 0.5 };
+        const desiredX = Math.min(b.maxX, Math.max(b.minX, oc.x - b.bw * 0.5));
+        const desiredY = Math.min(b.maxY, Math.max(b.minY, oc.y - b.bh * 0.5));
+        const dx = desiredX - x;
+        const dy = desiredY - y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const seekSpeed = 4.65;
+        vx += ((dx / dist) * seekSpeed - vx) * 0.14 * dt;
+        vy += ((dy / dist) * seekSpeed - vy) * 0.14 * dt;
+        x += vx * dt;
+        y += vy * dt;
+
+        speed = Math.hypot(vx, vy);
+        isFlying = true;
+        if (Math.abs(vx) > 0.15) facing = faceToward(vx);
+        hoverY = Math.sin(t * 0.011 + (role === 'carnage' ? 1.5 : 0)) * 5;
+        tilt = Math.max(-20, Math.min(20, vx * 5));
       } else {
-        const boosting = t < boostUntil;
-        const maxSpeed = boosting ? 4.6 : 2.35;
-        const desiredVx = (dx / dist) * maxSpeed;
-        const desiredVy = (dy / dist) * maxSpeed;
-        const steer = boosting ? 0.088 : 0.048;
-        vx += (desiredVx - vx) * steer * dt;
-        vy += (desiredVy - vy) * steer * dt;
+        clearCombatClasses();
+        const dx = tx - x;
+        const dy = ty - y;
+        const dist = Math.hypot(dx, dy);
+
+        if (hovered) {
+          vx *= Math.pow(0.82, dt);
+          vy *= Math.pow(0.82, dt);
+        } else if (t < pauseUntil) {
+          vx *= Math.pow(0.88, dt);
+          vy *= Math.pow(0.88, dt);
+        } else if (dist < 24) {
+          pauseUntil = t + 750 + Math.random() * 1200;
+          if (Math.random() < 0.28) triggerSpin(t, vx >= 0 ? 1 : -1);
+          pickTarget(true);
+        } else {
+          const boosting = t < boostUntil;
+          const maxSpeed = boosting ? 4.6 : 2.55;
+          const desiredVx = (dx / dist) * maxSpeed;
+          const desiredVy = (dy / dist) * maxSpeed;
+          const steer = boosting ? 0.088 : 0.052;
+          vx += (desiredVx - vx) * steer * dt;
+          vy += (desiredVy - vy) * steer * dt;
+        }
+
+        x += vx * dt;
+        y += vy * dt;
+
+        if (x < b.minX) { x = b.minX; vx = Math.abs(vx) * 0.65; }
+        if (x > b.maxX) { x = b.maxX; vx = -Math.abs(vx) * 0.65; }
+        if (y < b.minY) { y = b.minY; vy = Math.abs(vy) * 0.65; }
+        if (y > b.maxY) { y = b.maxY; vy = -Math.abs(vy) * 0.65; }
+
+        speed = Math.hypot(vx, vy);
+        isFlying = speed > 0.35;
+        wrap.classList.toggle('flying', isFlying);
+
+        if (Math.abs(vx) > 0.16) {
+          facing = faceToward(vx);
+        }
+
+        hoverY = Math.sin(t * 0.0052 + (id === 'sup-carnage' ? 1.8 : 0)) * 7;
+        tilt = Math.max(-18, Math.min(18, vx * 5));
       }
 
-      x += vx * dt;
-      y += vy * dt;
+      const spinProgress = t < spinEnd ? 1 - (spinEnd - t) / 480 : 0;
+      const spinDeg = spinProgress > 0 ? Math.sin(spinProgress * Math.PI * 0.5) * 360 * spinDir : 0;
 
-      if (x < b.minX) { x = b.minX; vx = Math.abs(vx) * 0.65; }
-      if (x > b.maxX) { x = b.maxX; vx = -Math.abs(vx) * 0.65; }
-      if (y < b.minY) { y = b.minY; vy = Math.abs(vy) * 0.65; }
-      if (y > b.maxY) { y = b.maxY; vy = -Math.abs(vy) * 0.65; }
-
-      const speed = Math.hypot(vx, vy);
-      const isFlying = speed > 0.35;
-      wrap.classList.toggle('flying', isFlying);
-
-      if (Math.abs(vx) > 0.16) {
-        facing = naturalFacingLeft ? (vx > 0 ? -1 : 1) : (vx > 0 ? 1 : -1);
-      }
-
-      const hoverY = Math.sin(t * 0.0052 + (id === 'sup-carnage' ? 1.8 : 0)) * 7;
-      const tilt = Math.max(-18, Math.min(18, vx * 5));
-      const spinProgress = t < spinEnd ? 1 - (spinEnd - t) / 520 : 0;
-      const spinDeg = spinProgress > 0 ? Math.sin(spinProgress * Math.PI * 0.5) * 360 * (vx >= 0 ? 1 : -1) : 0;
-
-      legPhase += dt * (isFlying ? 0.24 : 0.09);
+      legPhase += dt * (brawl?.phase === 'fight' ? 0.4 : isFlying ? 0.24 : 0.09);
       const legKick = isFlying
-        ? Math.min(15, speed * 4.2) + Math.sin(legPhase) * 5
+        ? Math.min(16, speed * 4.2) + Math.sin(legPhase) * (brawl?.phase === 'fight' ? 10 : 5)
         : Math.sin(legPhase) * 3.5;
       if (legsEl) legsEl.style.transform = `rotate(${legKick.toFixed(1)}deg)`;
 
-      const stretchY = isFlying ? 1 + Math.min(0.06, speed * 0.014) : 1 + Math.sin(t * 0.005) * 0.022;
+      const stretchY = isFlying ? 1 + Math.min(0.07, speed * 0.015) : 1 + Math.sin(t * 0.005) * 0.022;
       const stretchX = 2 - stretchY;
 
       wrap.style.transform = `translate3d(${x.toFixed(1)}px, ${(y + hoverY).toFixed(1)}px, 0)`;
       body.style.transform = `rotate(${(tilt + spinDeg).toFixed(1)}deg) scaleX(${(facing * stretchX).toFixed(3)}) scaleY(${stretchY.toFixed(3)})`;
       updateBubblePlacement();
 
-      if (isFlying && t - lastSpark > (t < boostUntil ? 55 : 115)) {
+      if (brawl?.phase !== 'fight' && isFlying && t - lastSpark > (t < boostUntil || brawl?.phase === 'seek' ? 55 : 115)) {
         lastSpark = t;
         spawnSpark(x + b.bw * 0.5, y + hoverY + b.bh * 0.78, t < boostUntil ? 1.35 : 0.9);
       }
@@ -1466,12 +1696,174 @@ function createSupportMascot({ id, title, ariaLabel, svgMarkup, naturalFacingLef
   return state;
 }
 
+function spawnClashBurst(cx, cy, strong = false, withWave = false) {
+  if (document.hidden || !document.body.classList.contains('sup-theme')) return;
+  const burst = document.createElement('span');
+  burst.className = 'sup-clash-burst';
+  burst.style.left = `${cx.toFixed(1)}px`;
+  burst.style.top = `${cy.toFixed(1)}px`;
+  document.body.append(burst);
+  setTimeout(() => burst.remove(), 460);
+
+  if (withWave) {
+    const wave = document.createElement('span');
+    wave.className = 'sup-clash-wave';
+    wave.style.left = `${cx.toFixed(1)}px`;
+    wave.style.top = `${cy.toFixed(1)}px`;
+    document.body.append(wave);
+    setTimeout(() => wave.remove(), 580);
+  }
+
+  const count = strong ? 10 : 5;
+  for (let i = 0; i < count; i++) {
+    const s = document.createElement('span');
+    s.className = 'sup-chibi-spark';
+    const ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+    const rad = (strong ? 48 : 28) + Math.random() * 26;
+    s.style.left = `${cx.toFixed(1)}px`;
+    s.style.top = `${cy.toFixed(1)}px`;
+    s.style.setProperty('--dx', `${(Math.cos(ang) * rad).toFixed(1)}px`);
+    s.style.setProperty('--dy', `${(Math.sin(ang) * rad).toFixed(1)}px`);
+    document.body.append(s);
+    setTimeout(() => s.remove(), 560);
+  }
+}
+
+let resetSupportBrawl = null;
+
 function initSupportMascots() {
   let venomRef = null;
   let carnageRef = null;
+  const SEEK_INTERVAL = 60000;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const brawl = {
+    phase: 'roam',
+    nextSeekAt: 0,
+    seekStartTime: 0,
+    startTime: 0,
+    endTime: 0,
+    resultEndTime: 0,
+    duration: 3200,
+    resultDuration: 2200,
+    cooldownUntil: 0,
+    cx: 0,
+    cy: 0,
+    venomSide: -1,
+    winner: 'venom',
+    swapped: false,
+    finisherDone: false,
+    lastImpact: 0,
+  };
+
+  resetSupportBrawl = (now = performance.now(), startTimer = false) => {
+    brawl.phase = 'roam';
+    brawl.nextSeekAt = startTimer ? now + SEEK_INTERVAL : 0;
+    brawl.cooldownUntil = startTimer ? now + 3500 : 0;
+    venomRef?.clearFight();
+    carnageRef?.clearFight();
+  };
+
+  const beginFight = (t, vc, cc) => {
+    brawl.phase = 'fight';
+    brawl.startTime = t;
+    brawl.endTime = t + brawl.duration;
+    brawl.resultEndTime = brawl.endTime + brawl.resultDuration;
+    brawl.cx = Math.min(innerWidth - 110, Math.max(110, (vc.x + cc.x) * 0.5));
+    brawl.cy = Math.min(innerHeight - 105, Math.max(125, (vc.y + cc.y) * 0.5));
+    brawl.venomSide = vc.x <= cc.x ? -1 : 1;
+    brawl.winner = Math.random() < 0.5 ? 'venom' : 'carnage';
+    brawl.swapped = false;
+    brawl.finisherDone = false;
+    brawl.lastImpact = t;
+    venomRef.startFight();
+    carnageRef.startFight();
+    venomRef.hitShake();
+    carnageRef.hitShake();
+    spawnClashBurst(brawl.cx, brawl.cy, true, true);
+  };
+
+  const checkBrawl = (t) => {
+    if (reducedMotion || !venomRef || !carnageRef || document.hidden) return;
+    if (!brawl.nextSeekAt) brawl.nextSeekAt = t + SEEK_INTERVAL;
+
+    const vc = venomRef.getCenter();
+    const cc = carnageRef.getCenter();
+    const dist = Math.hypot(vc.x - cc.x, vc.y - cc.y);
+
+    if (brawl.phase === 'roam') {
+      if (t >= brawl.nextSeekAt) {
+        brawl.phase = 'seek';
+        brawl.seekStartTime = t;
+        venomRef.startSeek();
+        carnageRef.startSeek();
+        return;
+      }
+      if (t > brawl.cooldownUntil && dist < 88) {
+        beginFight(t, vc, cc);
+      }
+      return;
+    }
+
+    if (brawl.phase === 'seek') {
+      if (dist < 94 || t - brawl.seekStartTime > 5200) {
+        beginFight(t, vc, cc);
+      }
+      return;
+    }
+
+    if (brawl.phase === 'fight') {
+      const progress = (t - brawl.startTime) / brawl.duration;
+
+      if (progress < 0.56 && t - brawl.lastImpact > 280) {
+        brawl.lastImpact = t;
+        spawnClashBurst(
+          brawl.cx + (Math.random() - 0.5) * 20,
+          brawl.cy + (Math.random() - 0.5) * 18,
+          false,
+          false
+        );
+        if (Math.random() < 0.5) venomRef.hitShake();
+        else carnageRef.hitShake();
+      }
+
+      if (!brawl.swapped && progress >= 0.4) {
+        brawl.swapped = true;
+        brawl.venomSide *= -1;
+        venomRef.spinAttack(t, brawl.venomSide);
+        carnageRef.spinAttack(t, -brawl.venomSide);
+        spawnClashBurst(brawl.cx, brawl.cy - 10, true, false);
+      }
+
+      if (!brawl.finisherDone && progress >= 0.58) {
+        brawl.finisherDone = true;
+        const winRef = brawl.winner === 'venom' ? venomRef : carnageRef;
+        const loseRef = brawl.winner === 'venom' ? carnageRef : venomRef;
+        const winSide = brawl.winner === 'venom' ? brawl.venomSide : -brawl.venomSide;
+        winRef.spinAttack(t, -winSide);
+        loseRef.hitShake();
+        spawnClashBurst(brawl.cx, brawl.cy, true, true);
+      }
+
+      if (t >= brawl.endTime) {
+        brawl.phase = 'result';
+        venomRef.showResult(brawl.winner === 'venom', t);
+        carnageRef.showResult(brawl.winner === 'carnage', t);
+      }
+      return;
+    }
+
+    if (brawl.phase === 'result' && t >= brawl.resultEndTime) {
+      brawl.phase = 'roam';
+      brawl.cooldownUntil = t + 10000;
+      brawl.nextSeekAt = t + SEEK_INTERVAL;
+      venomRef.endFight(brawl.venomSide, t);
+      carnageRef.endFight(-brawl.venomSide, t);
+    }
+  };
 
   venomRef = createSupportMascot({
     id: 'sup-venom',
+    role: 'venom',
     title: 'Venom Soporte',
     ariaLabel: 'Saludar a tu mascota Venom',
     svgMarkup: buildVenomSvg(),
@@ -1480,8 +1872,27 @@ function initSupportMascots() {
       '¡Simbionte listo para cazar bugs!',
       'Modo soporte activado. Ningún fallo se escapa.',
       '¿Un reporte nuevo? Lo resolvemos al instante.',
-      'Venom y Carnage vigilando el espacio de Romina.',
+      'Venom y Carnage vigilando la consola.',
       'Consola al 100%. ¡A mejorar la app!',
+    ],
+    seekQuips: [
+      '¡Ahí estás, rojo! ¡Ven acá!',
+      '¡Hora de ajustar cuentas, Carnage!',
+    ],
+    fightQuips: [
+      '¡Eh! ¡Ese bug era mío!',
+      '¡Quita, rojo! ¡Yo lo vi primero!',
+      '¡Grrr! ¡Toma esto!',
+    ],
+    winQuips: [
+      '¡Victoria para Venom!',
+      '¡Nadie vence al simbionte original!',
+      '¡Gané! Ahora a seguir cazando bugs.',
+    ],
+    loseQuips: [
+      '¡Auch... la próxima es mía!',
+      '¡Me agarraste desprevenido!',
+      '¡Grrr... quiero la revancha!',
     ],
     startPos: {
       x: (b) => b.maxX - 36,
@@ -1489,10 +1900,13 @@ function initSupportMascots() {
       facing: 1,
     },
     partnerRef: () => carnageRef,
+    brawl,
+    onFrameCheck: checkBrawl,
   });
 
   carnageRef = createSupportMascot({
     id: 'sup-carnage',
+    role: 'carnage',
     title: 'Carnage Soporte',
     ariaLabel: 'Saludar a tu mascota Carnage',
     svgMarkup: buildCarnageSvg(),
@@ -1504,12 +1918,32 @@ function initSupportMascots() {
       'Simbionte rojo al máximo poder.',
       '¡Dúo letal en la consola de soporte!',
     ],
+    seekQuips: [
+      '¡Te encontré, Venom! ¡Prepárate!',
+      '¡No te escapes ahora!',
+    ],
+    fightQuips: [
+      '¡Ni lo sueñes, Venom!',
+      '¡Yo me encargo primero!',
+      '¡Zas! ¡Fuera de mi camino!',
+    ],
+    winQuips: [
+      '¡Carnage invicto!',
+      '¡El rojo manda en la consola!',
+      '¡Ja! ¡Esta ronda fue mía!',
+    ],
+    loseQuips: [
+      '¡Uf... buen golpe, Venom!',
+      '¡En un minuto te gano!',
+      '¡Esto no se queda así!',
+    ],
     startPos: {
       x: (b) => b.minX + 28,
       y: (b) => b.maxY - 40,
       facing: 1,
     },
     partnerRef: () => venomRef,
+    brawl,
   });
 }
 
@@ -1531,19 +1965,22 @@ export function initEffects() {
 
 export function syncEffects(user, activeTab = '') {
   const isAdminConsole = activeTab === 'soporte-admin';
+  const isVisitorView = activeTab === 'contenido';
+  const hideWorkspaceExtras = isAdminConsole || isVisitorView;
   document.documentElement.classList.toggle('sup-mode', isAdminConsole);
-  musicCtrl?.sync(isAdminConsole ? null : user);
+  musicCtrl?.sync(hideWorkspaceExtras ? null : user);
   const chibi = $('#im-chibi');
-  if (chibi) chibi.style.display = isAdminConsole ? 'none' : '';
+  if (chibi) chibi.style.display = hideWorkspaceExtras ? 'none' : '';
   const supVenom = $('#sup-venom');
   if (supVenom) supVenom.style.display = isAdminConsole ? '' : 'none';
   const supCarnage = $('#sup-carnage');
   if (supCarnage) supCarnage.style.display = isAdminConsole ? '' : 'none';
+  resetSupportBrawl?.(performance.now(), isAdminConsole);
   const astBtn = $('#ast-btn');
-  if (astBtn) astBtn.style.display = isAdminConsole ? 'none' : '';
+  if (astBtn) astBtn.style.display = hideWorkspaceExtras ? 'none' : '';
   const astPanel = $('#ast-panel');
-  if (astPanel && isAdminConsole) astPanel.classList.remove('open');
+  if (astPanel && hideWorkspaceExtras) astPanel.classList.remove('open');
   const ytm = $('#ytm');
-  if (ytm) ytm.style.display = isAdminConsole ? 'none' : '';
+  if (ytm) ytm.style.display = hideWorkspaceExtras ? 'none' : '';
   refreshParticles?.();
 }

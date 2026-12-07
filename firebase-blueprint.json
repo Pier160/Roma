@@ -31,7 +31,7 @@
     },
     "CalendarEvent": {
       "title": "CalendarEvent",
-      "description": "Evento o plan del calendario compartido del espacio de Romina.",
+      "description": "Evento o plan del calendario privado del espacio de Romina.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -85,7 +85,7 @@
     },
     "JournalEntry": {
       "title": "JournalEntry",
-      "description": "Página del diario compartido del espacio de Romina.",
+      "description": "Página del diario del espacio de Romina, opcionalmente visible en Contenido.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -121,6 +121,9 @@
         "is_favorite": {
           "type": "boolean"
         },
+        "isPublic": {
+          "type": "boolean"
+        },
         "created_at": {
           "type": "string",
           "format": "date-time"
@@ -130,11 +133,11 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "spaceId", "title", "entry_date", "mood", "content", "is_favorite", "created_at", "updated_at"]
+      "required": ["ownerId", "spaceId", "title", "entry_date", "mood", "content", "is_favorite", "isPublic", "created_at", "updated_at"]
     },
     "Photo": {
       "title": "Photo",
-      "description": "Foto comprimida almacenada en la galería compartida del espacio de Romina.",
+      "description": "Foto comprimida de la galería de Romina, opcionalmente visible en Contenido.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -170,6 +173,9 @@
           "minLength": 20,
           "maxLength": 850000
         },
+        "isPublic": {
+          "type": "boolean"
+        },
         "created_at": {
           "type": "string",
           "format": "date-time"
@@ -179,11 +185,11 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "spaceId", "title", "album", "path", "created_at", "updated_at"]
+      "required": ["ownerId", "spaceId", "title", "album", "path", "isPublic", "created_at", "updated_at"]
     },
     "PersonalItem": {
       "title": "PersonalItem",
-      "description": "Nota, deseo, lugar o recomendación compartida en el espacio de Romina.",
+      "description": "Nota, deseo, lugar o recomendación de Romina, opcionalmente visible en Contenido.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -219,6 +225,9 @@
           "enum": ["pendiente", "cumplido"],
           "maxLength": 20
         },
+        "isPublic": {
+          "type": "boolean"
+        },
         "created_at": {
           "type": "string",
           "format": "date-time"
@@ -228,7 +237,7 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "spaceId", "title", "category", "status", "created_at", "updated_at"]
+      "required": ["ownerId", "spaceId", "title", "category", "status", "isPublic", "created_at", "updated_at"]
     },
     "SiteSetting": {
       "title": "SiteSetting",
@@ -251,6 +260,28 @@
         }
       },
       "required": ["imageData", "updatedBy", "updatedAt"]
+    },
+    "SpaceOwnerSetting": {
+      "title": "SpaceOwnerSetting",
+      "description": "Registro de la cuenta propietaria del espacio privado (solo UID, sin PII).",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerUid", "updatedBy", "updatedAt"]
     },
     "SupportTicket": {
       "title": "SupportTicket",
@@ -325,23 +356,23 @@
     },
     "/calendar_events/{eventId}": {
       "schema": { "$ref": "#/entities/CalendarEvent" },
-      "description": "Eventos del calendario compartidos en el espacio de Romina."
+      "description": "Eventos del calendario privados del espacio de Romina."
     },
     "/journal_entries/{entryId}": {
       "schema": { "$ref": "#/entities/JournalEntry" },
-      "description": "Entradas del diario compartidas en el espacio de Romina."
+      "description": "Entradas del diario de Romina con visibilidad selectiva (isPublic)."
     },
     "/photos/{photoId}": {
       "schema": { "$ref": "#/entities/Photo" },
-      "description": "Fotos de la galería compartidas en el espacio de Romina."
+      "description": "Fotos de la galería de Romina con visibilidad selectiva (isPublic)."
     },
     "/personal_items/{itemId}": {
       "schema": { "$ref": "#/entities/PersonalItem" },
-      "description": "Notas y deseos compartidos en el espacio de Romina."
+      "description": "Notas y deseos de Romina con visibilidad selectiva (isPublic)."
     },
     "/site_settings/{settingId}": {
       "schema": { "$ref": "#/entities/SiteSetting" },
-      "description": "Foto de portada pública compartida entre dispositivos."
+      "description": "Configuración de portada y propietario del espacio."
     },
     "/support_tickets/{ticketId}": {
       "schema": { "$ref": "#/entities/SupportTicket" },

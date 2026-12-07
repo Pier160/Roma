@@ -24,6 +24,8 @@ export const ICO = {
   support: '<path d="M4 13v-1a8 8 0 0 1 16 0v1"/><path d="M4 13a2 2 0 0 0-2 2v1.5a2 2 0 0 0 2 2h1.5v-5.5H4zM20 13h-1.5v5.5H20a2 2 0 0 0 2-2V15a2 2 0 0 0-2-2z"/><path d="M18.5 18.5a3.5 3.5 0 0 1-3.5 3.5h-2.5"/>',
   shield: '<path d="M12 3l7.5 3v5.5c0 4.8-3.2 8.9-7.5 10.5-4.3-1.6-7.5-5.7-7.5-10.5V6L12 3z"/><path d="M9.5 12.2l1.8 1.8 3.6-3.8"/>',
   reply: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5V20"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13 13 0 0 0 0 18M12 3a13 13 0 0 1 0 18"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
 };
 
 export const I = (name, fill = false) =>

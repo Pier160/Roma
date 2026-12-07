@@ -26,6 +26,7 @@ export async function renderGaleria(el, options = {}) {
       <input class="inp" name="taken_on" type="date" aria-label="Fecha del recuerdo">
       <select class="inp" name="album">${ALBUMS.map((a) => `<option ${a === 'Día a día' ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
       <input class="inp" name="caption" placeholder="Pie de foto">
+      <label class="vis-check"><input type="checkbox" name="isPublic"><span>${I('globe')} Visible en Contenido (pública para visitantes)</span></label>
       <button class="btn" id="gb" type="submit">Guardar foto</button>
     </form>
     <p class="err" id="ge" role="alert"></p>
@@ -49,6 +50,7 @@ export async function renderGaleria(el, options = {}) {
       ? list
           .map(
             (p) => `<figure data-id="${esc(p.id)}" tabindex="0" role="button" aria-label="Ver ${esc(p.title)}">
+              ${p.isPublic ? `<span class="pub-badge" title="Visible en Contenido">${I('globe')} Pública</span>` : ''}
               <img src="${esc(p.path)}" alt="${esc(p.title)}" loading="lazy">
               <figcaption>${esc(p.title)} · ${esc(p.album || '')}</figcaption>
             </figure>`
@@ -88,10 +90,13 @@ export async function renderGaleria(el, options = {}) {
         </div>
         <img src="${esc(p.path)}" alt="${esc(p.title)}">
         <h2>${esc(p.title)}</h2>
-        <p class="meta" style="color:#ddd">${esc([p.taken_on, p.album].filter(Boolean).join(' · '))}</p>
+        <p class="meta" style="color:#ddd">${esc([p.taken_on, p.album, p.isPublic ? 'Visible en Contenido' : 'Solo mío'].filter(Boolean).join(' · '))}</p>
         <p style="margin:0">${esc(p.caption || '')}</p>
         <p class="meta" id="lb-status" style="margin:0;color:#8ee4af;min-height:1.2em"></p>
         <div class="row" style="justify-content:flex-start;margin:0;flex-wrap:wrap">
+          <button type="button" class="btn2" data-q="pub" style="color:#fff">${
+            p.isPublic ? `${I('lock')} Hacer privada` : `${I('globe')} Compartir en Contenido`
+          }</button>
           <button type="button" class="btn2" data-q="cover" style="color:#fff">Usar como portada</button>
           <button type="button" class="btn2" data-q="e" style="color:#fff">Editar</button>
           <button type="button" class="btn2" data-q="d" style="color:#fff">Eliminar</button>
@@ -130,6 +135,27 @@ export async function renderGaleria(el, options = {}) {
       } else if (q === 'next' && idx < list.length - 1) {
         idx += 1;
         draw();
+      } else if (q === 'pub') {
+        const nextVal = !p.isPublic;
+        if (btn) btn.disabled = true;
+        try {
+          const updated = await db.save('photos', { id: p.id, isPublic: nextVal });
+          p.isPublic = Boolean(updated?.isPublic ?? nextVal);
+          const rowRef = rows.find((r) => r.id === p.id);
+          if (rowRef) rowRef.isPublic = p.isPublic;
+          renderGrid();
+          draw();
+          const st = o.querySelector('#lb-status');
+          if (st) st.textContent = p.isPublic ? 'Ahora es visible en Contenido.' : 'Foto cambiada a solo privada.';
+        } catch (x) {
+          const st = o.querySelector('#lb-status');
+          if (st) {
+            st.style.color = '#ffb3b3';
+            st.textContent = x.message || 'No se pudo cambiar la visibilidad.';
+          }
+        } finally {
+          if (btn) btn.disabled = false;
+        }
       } else if (q === 'cover') {
         const st = o.querySelector('#lb-status');
         if (btn) btn.disabled = true;
@@ -152,6 +178,7 @@ export async function renderGaleria(el, options = {}) {
             ['taken_on', 'Fecha del recuerdo', 'date'],
             ['album', 'Álbum', 'sel', ALBUMS],
             ['caption', 'Pie de foto', 'area'],
+            ['isPublic', 'Visible en Contenido (pública para visitantes)', 'chk'],
           ],
           p,
           async (v) => {
@@ -232,6 +259,7 @@ export async function renderGaleria(el, options = {}) {
         taken_on: fd.get('taken_on') || null,
         album: fd.get('album'),
         caption: fd.get('caption') || null,
+        isPublic: fd.has('isPublic'),
         path,
       });
       e.target.reset();

@@ -60,7 +60,10 @@ export function renderLanding(authNotice = '') {
   $('#app').innerHTML = `<div class="split land">
       <section class="hero">
         <div style="position:absolute;top:1rem;left:1rem">${tgBtn()}</div>
-        <button class="btn" id="go" type="button" style="position:absolute;top:1rem;right:1rem">Ingresar</button>
+        <div class="land-top-actions">
+          <button class="btn2" id="vis-go" type="button" title="Ver publicaciones compartidas">${I('globe')} Contenido</button>
+          <button class="btn" id="go" type="button">Ingresar</button>
+        </div>
         <p class="ey">Un rincón solo tuyo</p>
         <h1>El espacio<br>de <span>Romina</span></h1>
         <p class="soft" style="font-size:1.1rem;max-width:34rem">Aquí viven tus días, tus planes, tus palabras y tus recuerdos. Sin prisa, sin ruido, a tu manera.</p>
@@ -78,13 +81,13 @@ export function renderLanding(authNotice = '') {
 
   setupPortrait();
 
-  const openLoginModal = ({ title, subtitle, label, supportOnly }) => {
+  const openLoginModal = ({ title, subtitle, label, entryMode }) => {
     const o = document.createElement('div');
     o.className = 'modal';
     o.setAttribute('role', 'dialog');
     o.setAttribute('aria-modal', 'true');
     o.setAttribute('aria-label', label);
-    o.innerHTML = `<div class="card box ${supportOnly ? 'sup-login-box' : ''}" style="max-width:420px">
+    o.innerHTML = `<div class="card box ${entryMode === 'support' ? 'sup-login-box' : ''}" style="max-width:420px">
       <h2>${esc(title)}</h2>
       <p class="soft" style="margin:0">${esc(subtitle)}</p>
       <p class="err" id="le" role="alert" style="margin:0"></p>
@@ -113,16 +116,20 @@ export function renderLanding(authNotice = '') {
       errEl.textContent = '';
       gBtn.disabled = true;
       gBtn.textContent = 'Conectando…';
-      if (supportOnly) {
-        sessionStorage.setItem('r:support-entry', '1');
-      } else {
-        sessionStorage.removeItem('r:support-entry');
-      }
+      sessionStorage.removeItem('r:support-entry');
+      sessionStorage.removeItem('r:visitor-entry');
+      sessionStorage.removeItem('r:owner-entry');
+      if (entryMode === 'support') sessionStorage.setItem('r:support-entry', '1');
+      else if (entryMode === 'visitor') sessionStorage.setItem('r:visitor-entry', '1');
+      else if (entryMode === 'owner') sessionStorage.setItem('r:owner-entry', '1');
+
       try {
         await login();
         cleanup();
       } catch (err) {
         sessionStorage.removeItem('r:support-entry');
+        sessionStorage.removeItem('r:visitor-entry');
+        sessionStorage.removeItem('r:owner-entry');
         errEl.textContent = err.message || 'No se pudo iniciar sesión.';
         gBtn.disabled = false;
         gBtn.textContent = 'Continuar con Google';
@@ -133,12 +140,20 @@ export function renderLanding(authNotice = '') {
     gBtn.focus();
   };
 
+  $('#vis-go').onclick = () =>
+    openLoginModal({
+      title: 'Contenido compartido',
+      subtitle: 'Inicia sesión con tu cuenta de Google para explorar las fotos, páginas del diario y notas que Romina decidió compartir.',
+      label: 'Contenido compartido',
+      entryMode: 'visitor',
+    });
+
   $('#go').onclick = () =>
     openLoginModal({
       title: 'Ingresa a tu espacio',
       subtitle: 'Conecta tu cuenta de Google para acceder de forma segura a tu calendario, diario, galería y notas.',
       label: 'Ingresar a tu espacio',
-      supportOnly: false,
+      entryMode: 'owner',
     });
 
   $('#sup-go').onclick = () =>
@@ -146,6 +161,6 @@ export function renderLanding(authNotice = '') {
       title: 'Acceso Exclusivo de Soporte',
       subtitle: 'Solo tu cuenta autorizada de soporte puede entrar aquí; cualquier otro correo será rechazado automáticamente.',
       label: 'Acceso exclusivo de soporte',
-      supportOnly: true,
+      entryMode: 'support',
     });
 }

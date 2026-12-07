@@ -9,6 +9,7 @@ const FIELDS = [
   ['url', 'Enlace (opcional)', 'url'],
   ['description', 'Descripción', 'area'],
   ['status', 'Estado', 'sel', ['pendiente', 'cumplido']],
+  ['isPublic', 'Visible en Contenido (pública para visitantes)', 'chk'],
 ];
 
 export async function renderNotas(el) {
@@ -39,7 +40,7 @@ export async function renderNotas(el) {
   const openModal = (row = {}) =>
     form(
       FIELDS,
-      { category: NOTE_CATEGORIES[0], status: 'pendiente', ...row },
+      { category: NOTE_CATEGORIES[0], status: 'pendiente', isPublic: false, ...row },
       async (v) => {
         await db.save('personal_items', v);
         await load();
@@ -69,7 +70,12 @@ export async function renderNotas(el) {
                 <h3>${esc(r.title)}</h3>
                 <span class="tag" style="color:var(--accent)">${esc(r.category || '')}</span>
               </div>
-              <p class="meta">${esc(r.status || 'pendiente')}</p>
+              <p class="meta" style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap">
+                <span>${esc(r.status || 'pendiente')}</span>
+                <span class="vis-tag ${r.isPublic ? 'pub' : 'priv'}">${
+                  r.isPublic ? `${I('globe')} Visible en Contenido` : `${I('lock')} Privada`
+                }</span>
+              </p>
               ${r.description ? `<p class="txt">${esc(r.description)}</p>` : ''}
               ${
                 /^https?:\/\//i.test(r.url || '')
@@ -77,6 +83,9 @@ export async function renderNotas(el) {
                   : ''
               }
               <div class="row" style="margin:0;justify-content:flex-start">
+                <button type="button" class="btn2 ${r.isPublic ? 'on' : ''}" data-a="pub" data-id="${esc(r.id)}">${
+                  r.isPublic ? `${I('lock')} Privatizar` : `${I('globe')} Compartir`
+                }</button>
                 <button type="button" class="btn2" data-a="st" data-id="${esc(r.id)}">${
                   r.status === 'pendiente' ? `${I('check')} Cumplido` : `${I('undo')} Pendiente`
                 }</button>
@@ -124,6 +133,12 @@ export async function renderNotas(el) {
     try {
       if (a === 'ed') {
         openModal(r);
+      } else if (a === 'pub') {
+        await db.save('personal_items', {
+          id: r.id,
+          isPublic: !r.isPublic,
+        });
+        await load();
       } else if (a === 'st') {
         await db.save('personal_items', {
           id: r.id,

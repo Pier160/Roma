@@ -1,5 +1,5 @@
 import { SUPPORT_CATEGORIES, SUPPORT_STATUSES } from '../config.js';
-import { $, db, esc, getUser, isSupportAdmin } from '../state/store.js';
+import { $, db, esc, getSpaceOwnerInfo, getUser, isSupportAdmin, resetSpaceOwner } from '../state/store.js';
 import { I } from '../ui/icons.js';
 import { confirmDialog } from '../ui/modal.js';
 
@@ -44,10 +44,12 @@ export async function renderSoporteAdmin(el) {
           <p class="soft" style="margin:.25rem 0 0">Revisa los fallos o sugerencias que envió Romina, cambia su estado y respóndele directamente.</p>
         </div>
         <div class="sup-head-actions">
+          <button type="button" class="btn2" id="sa-owner-btn" style="display:none">Liberar propietaria</button>
           <button type="button" class="btn" id="sa-refresh">Actualizar lista</button>
         </div>
       </div>
       <div class="sup-stats" id="sa-stats"></div>
+      <p class="meta" id="sa-owner-meta" style="margin:.65rem 0 0"></p>
     </div>
 
     <div class="cal-toolbar" style="margin-top:1.15rem">
@@ -172,9 +174,28 @@ export async function renderSoporteAdmin(el) {
       .join('');
   };
 
+  const ownerBtn = $('#sa-owner-btn', el);
+  const ownerMeta = $('#sa-owner-meta', el);
+
+  async function refreshOwnerInfo() {
+    try {
+      const info = await getSpaceOwnerInfo();
+      if (info?.ownerUid) {
+        ownerMeta.textContent = `Propietaria vinculada (UID: ${info.ownerUid.slice(0, 10)}…). Los demás usuarios que entren con Google verán solo Contenido público.`;
+        ownerBtn.style.display = '';
+      } else {
+        ownerMeta.textContent = 'Aún no hay propietaria vinculada. La primera persona que entre por "Ingresar" quedará vinculada como Romina.';
+        ownerBtn.style.display = 'none';
+      }
+    } catch {
+      ownerMeta.textContent = '';
+      ownerBtn.style.display = 'none';
+    }
+  }
+
   async function load() {
     try {
-      rows = await db.list('support_tickets', 'created_at');
+      [rows] = await Promise.all([db.list('support_tickets', 'created_at'), refreshOwnerInfo()]);
       err = '';
     } catch (e) {
       err = e.message || 'No se pudieron cargar los tickets de soporte.';
@@ -206,6 +227,26 @@ export async function renderSoporteAdmin(el) {
   $('#sa-refresh', el).onclick = () => {
     notice = '';
     load();
+  };
+
+  ownerBtn.onclick = async () => {
+    const ok = await confirmDialog({
+      title: 'Restablecer vinculación de propietaria',
+      message: '¿Quieres liberar la vinculación actual para que Romina vuelva a vincular su cuenta al pulsar "Ingresar"?',
+      confirmText: 'Liberar',
+    });
+    if (!ok) return;
+    err = '';
+    notice = '';
+    try {
+      await resetSpaceOwner();
+      notice = 'Vinculación restablecida. El próximo acceso por "Ingresar" registrará a la propietaria.';
+      await refreshOwnerInfo();
+      renderList();
+    } catch (x) {
+      err = x.message || 'No se pudo restablecer la vinculación.';
+      renderList();
+    }
   };
 
   listEl.onclick = async (e) => {

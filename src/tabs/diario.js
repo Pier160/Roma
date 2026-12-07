@@ -18,6 +18,7 @@ export async function renderDiario(el, options = {}) {
     mood: DIARY_MOODS[1],
     content: '',
     is_favorite: false,
+    isPublic: false,
   };
 
   el.innerHTML = `<div class="diary-top">
@@ -58,7 +59,8 @@ export async function renderDiario(el, options = {}) {
                     `<button type="button" data-font="${k}" class="${k === fontMode ? 'on' : ''}">${esc(label)}</button>`
                 ).join('')}
               </div>
-              <div style="display:flex;align-items:center;gap:.75rem">
+              <div style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap">
+                <button type="button" class="btn2 vis-toggle" id="d-pub-btn" title="Elige si esta página es visible en Contenido">${I('lock')} Privada</button>
                 <button type="button" class="btn2 fav-toggle" id="d-fav-btn">${I('star')} Favorita</button>
                 <span class="meta" id="d-words">0 palabras</span>
               </div>
@@ -102,6 +104,7 @@ export async function renderDiario(el, options = {}) {
   const moodEl = $('#d-mood', el);
   const contentEl = $('#d-content', el);
   const favBtn = $('#d-fav-btn', el);
+  const pubBtn = $('#d-pub-btn', el);
   const wordsEl = $('#d-words', el);
   const pageNumEl = $('#d-page-num', el);
   const prevBtn = $('#d-prev', el);
@@ -142,6 +145,116 @@ export async function renderDiario(el, options = {}) {
     }
   };
 
+  let flipTimer = null;
+  let pendingCommit = null;
+  let saveFlashTimer = null;
+
+  const commitFlip = () => {
+    if (flipTimer) {
+      clearTimeout(flipTimer);
+      flipTimer = null;
+    }
+    bookEl.querySelectorAll('.book-flip-layer').forEach((n) => n.remove());
+    if (pendingCommit) {
+      const fn = pendingCommit;
+      pendingCommit = null;
+      fn();
+    }
+  };
+
+  const getCurrentSnapshot = () => ({
+    title: titleEl.value.trim() || 'Sin título',
+    dateLabel: dateEl.value ? formatLongDate(dateEl.value) : '',
+    mood: moodEl.value || '',
+    content: contentEl.value || '',
+    wordsLabel: wordsEl.textContent || '0 palabras',
+    pageLabel: pageNumEl.textContent || '',
+  });
+
+  const getEntrySnapshot = (entry) => {
+    const content = entry?.content || '';
+    const wc = content.trim() ? content.trim().split(/\s+/).length : 0;
+    return entry
+      ? {
+          title: entry.title || 'Sin título',
+          dateLabel: entry.entry_date ? formatLongDate(entry.entry_date) : '',
+          mood: entry.mood || '',
+          content,
+          wordsLabel: `${wc} ${wc === 1 ? 'palabra' : 'palabras'}`,
+          pageLabel: 'Página del diario',
+        }
+      : {
+          title: 'Hoja nueva',
+          dateLabel: formatLongDate(iso(new Date())),
+          mood: DIARY_MOODS[1],
+          content: '',
+          wordsLabel: '0 palabras',
+          pageLabel: 'Hoja nueva',
+        };
+  };
+
+  const turnPage = (dir, applyChange, targetSnapshot = null) => {
+    commitFlip();
+    const outSnap = getCurrentSnapshot();
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isMobileIndex = matchMedia('(max-width: 900px)').matches && bookEl.dataset.pane === 'index';
+
+    if (reduced || isMobileIndex) {
+      applyChange();
+      return;
+    }
+
+    const leafSnap = dir === 'next' ? outSnap : targetSnapshot || outSnap;
+    const frontHtml = `<div class="book-flip-head-bar">
+        <span>Diario de Romina</span>
+        <span>${esc(leafSnap.wordsLabel || '')}</span>
+      </div>
+      <div class="book-flip-title">${esc(leafSnap.title)}</div>
+      <div class="book-flip-meta">
+        <span>${esc(leafSnap.dateLabel)}</span>
+        ${leafSnap.mood ? `<span>·</span><span>${esc(leafSnap.mood)}</span>` : ''}
+      </div>
+      <div class="book-flip-body">${esc(leafSnap.content)}</div>
+      <div class="book-flip-foot-bar">
+        <span>${esc(leafSnap.pageLabel || '')}</span>
+      </div>`;
+
+    const makeFront = () =>
+      `<div class="curl-face front"><div class="curl-sheet-clone">${frontHtml}</div></div>`;
+    const makeBack = () =>
+      `<div class="curl-face back"><div class="curl-back-clone"><div class="book-flip-back-lines"></div></div></div>`;
+
+    const layer = document.createElement('div');
+    layer.className = `book-flip-layer dir-${dir}`;
+    layer.setAttribute('aria-hidden', 'true');
+    layer.innerHTML = `<div class="book-flip-under-shadow"></div>
+      <div class="book-flip-drop-shadow"></div>
+      <div class="book-flip-sheet">
+        <div class="curl-seg curl-seg-1">
+          ${makeFront()}${makeBack()}
+          <div class="curl-seg curl-seg-2">
+            ${makeFront()}${makeBack()}
+            <div class="curl-seg curl-seg-3">
+              ${makeFront()}${makeBack()}
+              <div class="curl-seg curl-seg-4">
+                ${makeFront()}${makeBack()}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    if (dir === 'next') {
+      applyChange();
+      bookEl.append(layer);
+      flipTimer = setTimeout(commitFlip, 930);
+    } else {
+      pendingCommit = applyChange;
+      bookEl.append(layer);
+      flipTimer = setTimeout(commitFlip, 930);
+    }
+  };
+
   const renderSheet = () => {
     const current = isNewDraft ? null : rows.find((r) => r.id === activeId) || rows[0] || null;
     if (!isNewDraft && current) {
@@ -153,6 +266,7 @@ export async function renderDiario(el, options = {}) {
         mood: current.mood || DIARY_MOODS[1],
         content: current.content || '',
         is_favorite: !!current.is_favorite,
+        isPublic: !!current.isPublic,
       };
     } else {
       isNewDraft = true;
@@ -165,6 +279,8 @@ export async function renderDiario(el, options = {}) {
     contentEl.value = draft.content;
     favBtn.classList.toggle('on', !!draft.is_favorite);
     favBtn.innerHTML = `${I('star', !!draft.is_favorite)} Favorita`;
+    pubBtn.classList.toggle('on', !!draft.isPublic);
+    pubBtn.innerHTML = draft.isPublic ? `${I('globe')} Pública` : `${I('lock')} Privada`;
     delBtn.style.display = draft.id ? '' : 'none';
     updateWordCount();
 
@@ -173,11 +289,18 @@ export async function renderDiario(el, options = {}) {
     if (draft.id && idx >= 0) {
       pageNumEl.textContent = `Página ${idx + 1} de ${list.length}`;
       prevBtn.disabled = idx <= 0;
-      nextBtn.disabled = idx >= list.length - 1;
+      nextBtn.disabled = false;
+      nextBtn.title = idx < list.length - 1 ? 'Ir a la siguiente página' : 'Pasar a una hoja nueva';
+    } else if (draft.id) {
+      pageNumEl.textContent = 'Página archivada';
+      prevBtn.disabled = !list.length;
+      nextBtn.disabled = false;
+      nextBtn.title = 'Pasar a una hoja nueva';
     } else {
-      pageNumEl.textContent = draft.id ? 'Página archivada' : 'Hoja nueva';
+      pageNumEl.textContent = 'Hoja nueva';
       prevBtn.disabled = !list.length;
       nextBtn.disabled = true;
+      nextBtn.title = 'Guarda esta página o navega con el índice';
     }
   };
 
@@ -189,7 +312,10 @@ export async function renderDiario(el, options = {}) {
             (r) => `<button type="button" class="book-entry-row${!isNewDraft && r.id === activeId ? ' on' : ''}" data-eid="${esc(r.id)}">
               <div class="book-entry-top">
                 <span>${esc(r.title)}</span>
-                ${r.is_favorite ? `<span style="color:var(--accent)">${I('star', true)}</span>` : ''}
+                <span style="display:inline-flex;align-items:center;gap:.35rem">
+                  ${r.isPublic ? `<span class="pub-inline" title="Visible en Contenido">${I('globe')}</span>` : ''}
+                  ${r.is_favorite ? `<span style="color:var(--accent)">${I('star', true)}</span>` : ''}
+                </span>
               </div>
               <div class="book-entry-meta">
                 <span>${esc(formatLongDate(r.entry_date))}</span>
@@ -200,6 +326,23 @@ export async function renderDiario(el, options = {}) {
           )
           .join('')
       : '<p class="soft" style="margin:.5rem 0">No hay páginas que coincidan aún. ¡Escribe la primera!</p>';
+  };
+
+  const openBlankDraft = (focusTitle = true) => {
+    isNewDraft = true;
+    activeId = null;
+    draft = {
+      title: '',
+      entry_date: iso(new Date()),
+      mood: DIARY_MOODS[1],
+      content: '',
+      is_favorite: false,
+      isPublic: false,
+    };
+    renderIndex();
+    renderSheet();
+    setMobilePane('sheet');
+    if (focusTitle) titleEl.focus();
   };
 
   async function load(preserveSelection = false) {
@@ -223,6 +366,7 @@ export async function renderDiario(el, options = {}) {
 
   async function saveCurrent(e) {
     if (e) e.preventDefault();
+    commitFlip();
     errEl.textContent = '';
     const payload = {
       ...(draft.id ? { id: draft.id } : {}),
@@ -231,59 +375,70 @@ export async function renderDiario(el, options = {}) {
       mood: moodEl.value,
       content: contentEl.value.trim(),
       is_favorite: !!draft.is_favorite,
+      isPublic: !!draft.isPublic,
     };
     if (!payload.title || !payload.entry_date || !payload.content) {
       errEl.textContent = 'Completa título, fecha y contenido antes de guardar.';
       return;
     }
+    clearTimeout(saveFlashTimer);
     saveBtn.disabled = true;
     saveBtn.textContent = 'Guardando…';
+    let didSave = false;
     try {
       const saved = await db.save('journal_entries', payload);
       isNewDraft = false;
       activeId = saved?.id || payload.id || null;
       await load(true);
+      didSave = true;
     } catch (x) {
       errEl.textContent = x.message || 'No se pudo guardar la página.';
     } finally {
       saveBtn.disabled = false;
-      saveBtn.textContent = 'Guardar';
+      if (didSave) {
+        saveBtn.textContent = 'Guardado ✓';
+        saveFlashTimer = setTimeout(() => {
+          if (document.body.contains(saveBtn)) saveBtn.textContent = 'Guardar';
+        }, 1400);
+      } else {
+        saveBtn.textContent = 'Guardar';
+      }
     }
   }
 
   $('#d-new', el).onclick = () => {
-    isNewDraft = true;
-    activeId = null;
-    draft = {
-      title: '',
-      entry_date: iso(new Date()),
-      mood: DIARY_MOODS[1],
-      content: '',
-      is_favorite: false,
-    };
-    renderIndex();
-    renderSheet();
+    if (isNewDraft && !titleEl.value.trim() && !contentEl.value.trim()) {
+      setMobilePane('sheet');
+      titleEl.focus();
+      return;
+    }
     setMobilePane('sheet');
-    titleEl.focus();
+    turnPage('next', () => openBlankDraft(true), getEntrySnapshot(null));
   };
 
   el.querySelectorAll('[data-pane-btn]').forEach((btn) => {
-    btn.onclick = () => setMobilePane(btn.dataset.paneBtn);
+    btn.onclick = () => {
+      commitFlip();
+      setMobilePane(btn.dataset.paneBtn);
+    };
   });
 
   $('#dq', el).oninput = (e) => {
+    commitFlip();
     q = e.target.value;
     renderIndex();
     renderSheet();
   };
 
   $('#dm', el).onchange = (e) => {
+    commitFlip();
     moodFilter = e.target.value;
     renderIndex();
     renderSheet();
   };
 
   $('#dfav', el).onclick = (e) => {
+    commitFlip();
     const b = e.currentTarget;
     onlyFavorites = !onlyFavorites;
     b.classList.toggle('on', onlyFavorites);
@@ -295,11 +450,27 @@ export async function renderDiario(el, options = {}) {
   indexEl.onclick = (e) => {
     const rowBtn = e.target.closest('[data-eid]');
     if (!rowBtn) return;
-    isNewDraft = false;
-    activeId = rowBtn.dataset.eid;
-    renderIndex();
-    renderSheet();
+    const targetId = rowBtn.dataset.eid;
+    if (!isNewDraft && targetId === activeId) {
+      setMobilePane('sheet');
+      return;
+    }
+    const list = visibleEntries();
+    const curIdx = isNewDraft ? list.length : list.findIndex((r) => r.id === activeId);
+    const nextIdx = list.findIndex((r) => r.id === targetId);
+    const targetEntry = list[nextIdx] || rows.find((r) => r.id === targetId);
+    const dir = curIdx >= 0 && nextIdx >= 0 && nextIdx < curIdx ? 'prev' : 'next';
     setMobilePane('sheet');
+    turnPage(
+      dir,
+      () => {
+        isNewDraft = false;
+        activeId = targetId;
+        renderIndex();
+        renderSheet();
+      },
+      getEntrySnapshot(targetEntry)
+    );
   };
 
   $('#d-fonts', el).onclick = (e) => {
@@ -319,35 +490,83 @@ export async function renderDiario(el, options = {}) {
     favBtn.innerHTML = `${I('star', draft.is_favorite)} Favorita`;
   };
 
+  pubBtn.onclick = async () => {
+    errEl.textContent = '';
+    const nextVal = !draft.isPublic;
+    draft.isPublic = nextVal;
+    pubBtn.classList.toggle('on', nextVal);
+    pubBtn.innerHTML = nextVal ? `${I('globe')} Pública` : `${I('lock')} Privada`;
+    if (!draft.id) return;
+    pubBtn.disabled = true;
+    try {
+      const updated = await db.save('journal_entries', { id: draft.id, isPublic: nextVal });
+      const finalVal = Boolean(updated?.isPublic ?? nextVal);
+      draft.isPublic = finalVal;
+      const rowRef = rows.find((r) => r.id === draft.id);
+      if (rowRef) rowRef.isPublic = finalVal;
+      pubBtn.classList.toggle('on', finalVal);
+      pubBtn.innerHTML = finalVal ? `${I('globe')} Pública` : `${I('lock')} Privada`;
+      renderIndex();
+    } catch (x) {
+      draft.isPublic = !nextVal;
+      pubBtn.classList.toggle('on', !nextVal);
+      pubBtn.innerHTML = !nextVal ? `${I('globe')} Pública` : `${I('lock')} Privada`;
+      errEl.textContent = x.message || 'No se pudo actualizar la visibilidad.';
+    } finally {
+      pubBtn.disabled = false;
+    }
+  };
+
   contentEl.oninput = updateWordCount;
   formEl.onsubmit = saveCurrent;
 
   prevBtn.onclick = () => {
     const list = visibleEntries();
     if (!list.length) return;
+    let targetEntry = null;
     if (isNewDraft) {
-      isNewDraft = false;
-      activeId = list[0].id;
+      targetEntry = list[list.length - 1];
     } else {
       const idx = list.findIndex((r) => r.id === activeId);
-      if (idx > 0) activeId = list[idx - 1].id;
+      if (idx > 0) targetEntry = list[idx - 1];
+      else if (idx === -1) targetEntry = list[0];
     }
-    renderIndex();
-    renderSheet();
+    if (!targetEntry) return;
+    turnPage(
+      'prev',
+      () => {
+        isNewDraft = false;
+        activeId = targetEntry.id;
+        renderIndex();
+        renderSheet();
+      },
+      getEntrySnapshot(targetEntry)
+    );
   };
 
   nextBtn.onclick = () => {
     const list = visibleEntries();
+    if (isNewDraft) return;
     const idx = list.findIndex((r) => r.id === activeId);
     if (idx >= 0 && idx < list.length - 1) {
-      isNewDraft = false;
-      activeId = list[idx + 1].id;
-      renderIndex();
-      renderSheet();
+      const targetEntry = list[idx + 1];
+      turnPage(
+        'next',
+        () => {
+          isNewDraft = false;
+          activeId = targetEntry.id;
+          renderIndex();
+          renderSheet();
+        },
+        getEntrySnapshot(targetEntry)
+      );
+    } else {
+      turnPage('next', () => openBlankDraft(true), getEntrySnapshot(null));
     }
   };
 
   delBtn.onclick = async () => {
+    commitFlip();
     if (!draft.id) return;
     const ok = await confirmDialog({
       title: 'Eliminar página del diario',

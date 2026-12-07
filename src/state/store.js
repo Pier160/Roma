@@ -265,7 +265,61 @@ export async function login() {
   }
 }
 
+export async function ensureSpaceOwnerAccess(claimIfMissing = false) {
+  const fbUser = auth.currentUser;
+  if (!fbUser) return false;
+  if (isSupportAdmin(fbUser)) return true;
+
+  const ref = doc(firestore, 'site_settings', 'space_owner');
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      return snap.data()?.ownerUid === fbUser.uid;
+    }
+    if (!claimIfMissing) return false;
+    await setDoc(ref, {
+      ownerUid: fbUser.uid,
+      updatedBy: fbUser.uid,
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch (err) {
+    const code = err?.code || '';
+    if (code === 'permission-denied' || String(err?.message || '').includes('Missing or insufficient permissions')) {
+      return false;
+    }
+    throw err;
+  }
+}
+
+export async function getSpaceOwnerInfo() {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !isSupportAdmin(fbUser)) return null;
+  const path = 'site_settings/space_owner';
+  try {
+    const snap = await getDoc(doc(firestore, 'site_settings', 'space_owner'));
+    return snap.exists() ? { ...snap.data(), updatedAt: toIsoVal(snap.data()?.updatedAt) } : null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function resetSpaceOwner() {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !isSupportAdmin(fbUser)) {
+    throw new Error('Solo soporte puede restablecer la vinculación del espacio.');
+  }
+  const path = 'site_settings/space_owner';
+  try {
+    await deleteDoc(doc(firestore, 'site_settings', 'space_owner'));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function logout() {
+  sessionStorage.removeItem('r:support-entry');
+  sessionStorage.removeItem('r:visitor-entry');
   await signOut(auth);
   location.hash = '';
 }
@@ -277,6 +331,11 @@ const VALID_TABLES = new Set([
   'photos',
   'personal_items',
   'support_tickets',
+]);
+const PUBLIC_TABLES = new Set([
+  'journal_entries',
+  'photos',
+  'personal_items',
 ]);
 const SHARED_SPACE_ID = 'romina';
 
@@ -293,6 +352,7 @@ function mapDocSnapshot(snap) {
   return {
     ...data,
     id: snap.id,
+    isPublic: Boolean(data.isPublic),
     created_at: toIsoVal(data.created_at),
     updated_at: toIsoVal(data.updated_at),
     ...(data.repliedAt ? { repliedAt: toIsoVal(data.repliedAt) } : {}),
@@ -337,6 +397,7 @@ function buildCreatePayload(table, row, uid) {
       mood: cleanStr(row.mood, 30) || 'Tranquila',
       content,
       is_favorite: Boolean(row.is_favorite),
+      isPublic: Boolean(row.isPublic),
       created_at: serverTimestamp(),
       updated_at: serverTimestamp(),
     };
@@ -358,6 +419,7 @@ function buildCreatePayload(table, row, uid) {
       album: cleanStr(row.album, 40) || 'Día a día',
       ...(caption ? { caption } : {}),
       path,
+      isPublic: Boolean(row.isPublic),
       created_at: serverTimestamp(),
       updated_at: serverTimestamp(),
     };
@@ -379,6 +441,7 @@ function buildCreatePayload(table, row, uid) {
       ...(url ? { url } : {}),
       ...(description ? { description } : {}),
       status: cleanStr(row.status, 20) || 'pendiente',
+      isPublic: Boolean(row.isPublic),
       created_at: serverTimestamp(),
       updated_at: serverTimestamp(),
     };
@@ -500,6 +563,7 @@ function buildUpdatePayload(table, row, fbUser) {
       patch.content = c;
     }
     if (row.is_favorite !== undefined) patch.is_favorite = Boolean(row.is_favorite);
+    if (row.isPublic !== undefined) patch.isPublic = Boolean(row.isPublic);
     return patch;
   }
 
@@ -518,6 +582,7 @@ function buildUpdatePayload(table, row, fbUser) {
       const c = cleanStr(row.caption, 1000);
       patch.caption = c || deleteField();
     }
+    if (row.isPublic !== undefined) patch.isPublic = Boolean(row.isPublic);
     return patch;
   }
 
@@ -540,6 +605,7 @@ function buildUpdatePayload(table, row, fbUser) {
       patch.description = d || deleteField();
     }
     if (row.status !== undefined) patch.status = cleanStr(row.status, 20) || 'pendiente';
+    if (row.isPublic !== undefined) patch.isPublic = Boolean(row.isPublic);
     return patch;
   }
 
@@ -573,6 +639,21 @@ export const db = {
       }
 
       const rows = Array.from(byId.values());
+      if (!order) return rows;
+      return [...rows].sort((a, b) => String(b[order] || '').localeCompare(String(a[order] || '')));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, table);
+    }
+  },
+
+  async listPublic(table, order) {
+    if (!PUBLIC_TABLES.has(table)) throw new Error(`Sección pública no disponible: ${table}`);
+    const fbUser = auth.currentUser;
+    if (!fbUser) throw new Error('Debes iniciar sesión con Google para ver el contenido compartido.');
+    try {
+      const colRef = collection(firestore, table);
+      const pubSnap = await getDocs(query(colRef, where('isPublic', '==', true)));
+      const rows = pubSnap.docs.map(mapDocSnapshot);
       if (!order) return rows;
       return [...rows].sort((a, b) => String(b[order] || '').localeCompare(String(a[order] || '')));
     } catch (error) {

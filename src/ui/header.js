@@ -50,4 +50,34 @@ export function renderSupportShell(onLogout) {
   return mn;
 }
 
+export function renderVisitorShell(onLogout, { canEnterWorkspace = false } = {}) {
+  document.body.classList.remove('sup-theme');
+  document.body.classList.add('in');
+  const workspaceBtn = canEnterWorkspace
+    ? `<a class="btn2" href="#dashboard" title="Volver al espacio privado">Mi espacio</a>`
+    : '';
+
+  $('#app').innerHTML = `<header class="vis-hd">
+      <a class="hd-brand" href="#contenido"><i class="logo"></i>Contenido · Romina</a>
+      <nav aria-label="Secciones compartidas" id="vis-nav">
+        <button type="button" class="vis-nav-btn on" data-vsec="all">Todo</button>
+        <button type="button" class="vis-nav-btn" data-vsec="galeria">Galería</button>
+        <button type="button" class="vis-nav-btn" data-vsec="diario">Diario</button>
+        <button type="button" class="vis-nav-btn" data-vsec="notas">Notas</button>
+      </nav>
+      <div class="hd-actions">
+        ${workspaceBtn}
+        ${tgBtn()}
+        <button class="btn2 icon-btn" id="lo" type="button" aria-label="Cerrar sesión" title="Cerrar sesión">${I('door')}</button>
+      </div>
+    </header>
+    <main id="main"></main>`;
+
+  $('#lo').onclick = onLogout;
+  const mn = $('#main');
+  mn.classList.add('fresh');
+  setTimeout(() => mn.classList.remove('fresh'), 1200);
+  return mn;
+}
+
 export { CFG };

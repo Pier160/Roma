@@ -208,6 +208,11 @@ h3 {
   box-shadow: 0 0 12px var(--glow);
 }
 
+.btn2:disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
 .btn2.icon-btn {
   width: 36px;
   height: 36px;
