@@ -1,6 +1,6 @@
 import { navigate } from '../app.js';
 import { col } from '../config.js';
-import { $, db, esc, formatLongDate, iso, ls } from '../state/store.js';
+import { $, db, esc, formatLongDate, iso, ls, uiError } from '../state/store.js';
 import { I } from '../ui/icons.js';
 
 export async function renderInicio(el) {
@@ -124,7 +124,7 @@ export async function renderInicio(el) {
             .join('')}</div>`
         : '<p class="soft" style="margin:0">Sube fotos en la galería para verlas aquí.</p>';
     } catch (err) {
-      errEl.textContent = err.message || 'No se pudo cargar el resumen.';
+      errEl.textContent = uiError(err, 'No se pudo cargar el resumen.');
     }
   }
 
@@ -144,7 +144,7 @@ export async function renderInicio(el) {
         await db.save('calendar_events', { id: evBtn.dataset.toggleEv, status: 'completado' });
         await loadDashboard();
       } catch (err) {
-        $('#dash-err', el).textContent = err.message;
+        $('#dash-err', el).textContent = uiError(err);
       }
       return;
     }
@@ -155,7 +155,7 @@ export async function renderInicio(el) {
         await db.save('personal_items', { id: noteBtn.dataset.toggleNote, status: 'cumplido' });
         await loadDashboard();
       } catch (err) {
-        $('#dash-err', el).textContent = err.message;
+        $('#dash-err', el).textContent = uiError(err);
       }
       return;
     }

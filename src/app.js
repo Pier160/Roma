@@ -58,7 +58,7 @@ async function route() {
         return;
       }
     } else {
-      landingNotice = 'Acceso exclusivo para soporte. Usa "Ingresar" para entrar al espacio.';
+      landingNotice = 'Cuenta no Autorizada';
       logout();
       return;
     }

@@ -1,5 +1,5 @@
 import { CALENDAR_CATEGORIES, col } from '../config.js';
-import { $, db, esc, formatLongDate, iso } from '../state/store.js';
+import { $, db, esc, formatLongDate, iso, uiError } from '../state/store.js';
 import { I } from '../ui/icons.js';
 import { confirmDialog, form } from '../ui/modal.js';
 
@@ -205,7 +205,7 @@ export async function renderCalendario(el, options = {}) {
       rows = await db.list('calendar_events', 'event_date');
       err = '';
     } catch (e) {
-      err = e.message || 'No se pudo cargar el calendario.';
+      err = uiError(e, 'No se pudo cargar el calendario.');
     }
     renderBoardAndAgenda();
   }
@@ -276,7 +276,7 @@ export async function renderCalendario(el, options = {}) {
         }
       }
     } catch (x) {
-      err = x.message || 'Ocurrió un error.';
+      err = uiError(x, 'Ocurrió un error.');
       renderBoardAndAgenda();
     }
   };

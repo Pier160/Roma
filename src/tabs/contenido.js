@@ -1,5 +1,5 @@
 import { ALBUMS, DIARY_FONTS, NOTE_CATEGORIES } from '../config.js';
-import { $, db, esc, formatLongDate, getUser, ls } from '../state/store.js';
+import { $, db, esc, formatLongDate, getUser, ls, uiError } from '../state/store.js';
 import { I } from '../ui/icons.js';
 
 export async function renderContenido(el) {
@@ -359,7 +359,7 @@ export async function renderContenido(el) {
         db.listPublic('personal_items', 'created_at'),
       ]);
     } catch (e) {
-      err = e.message || 'No se pudo cargar el contenido compartido.';
+      err = uiError(e, 'No se pudo cargar el contenido compartido.');
     }
     renderContent();
   }

@@ -1,5 +1,5 @@
 import { CFG } from '../config.js';
-import { $, esc, fetchPortrait, login, ls, savePortrait, shrinkImage } from '../state/store.js';
+import { $, esc, fetchPortrait, login, ls, savePortrait, shrinkImage, uiError } from '../state/store.js';
 import { I } from '../ui/icons.js';
 import { tgBtn } from '../ui/theme.js';
 
@@ -130,7 +130,7 @@ export function renderLanding(authNotice = '') {
         sessionStorage.removeItem('r:support-entry');
         sessionStorage.removeItem('r:visitor-entry');
         sessionStorage.removeItem('r:owner-entry');
-        errEl.textContent = err.message || 'No se pudo iniciar sesión.';
+        errEl.textContent = uiError(err, 'No se pudo iniciar sesión.');
         gBtn.disabled = false;
         gBtn.textContent = 'Continuar con Google';
       }

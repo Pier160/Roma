@@ -1,5 +1,5 @@
 import { ALBUMS } from '../config.js';
-import { $, db, esc, savePortrait, shrinkImage } from '../state/store.js';
+import { $, db, esc, savePortrait, shrinkImage, uiError } from '../state/store.js';
 import { I } from '../ui/icons.js';
 import { confirmDialog, form } from '../ui/modal.js';
 
@@ -64,7 +64,7 @@ export async function renderGaleria(el, options = {}) {
     try {
       rows = await db.list('photos', 'created_at');
     } catch (e) {
-      setErr(e.message || 'No se pudieron cargar las fotos.');
+      setErr(uiError(e, 'No se pudieron cargar las fotos.'));
     }
     renderGrid();
   }
@@ -151,7 +151,7 @@ export async function renderGaleria(el, options = {}) {
           const st = o.querySelector('#lb-status');
           if (st) {
             st.style.color = '#ffb3b3';
-            st.textContent = x.message || 'No se pudo cambiar la visibilidad.';
+            st.textContent = uiError(x, 'No se pudo cambiar la visibilidad.');
           }
         } finally {
           if (btn) btn.disabled = false;
@@ -165,7 +165,7 @@ export async function renderGaleria(el, options = {}) {
         } catch (x) {
           if (st) {
             st.style.color = '#ffb3b3';
-            st.textContent = x.message || 'No se pudo actualizar la portada.';
+            st.textContent = uiError(x, 'No se pudo actualizar la portada.');
           }
         } finally {
           if (btn) btn.disabled = false;
@@ -199,7 +199,7 @@ export async function renderGaleria(el, options = {}) {
             await load();
           } catch (x) {
             cleanup();
-            setErr(x.message);
+            setErr(uiError(x));
           }
         }
       }
@@ -275,7 +275,7 @@ export async function renderGaleria(el, options = {}) {
       uploadForm.style.display = 'none';
       await load();
     } catch (x) {
-      setErr(x.message || 'No se pudo subir la foto.');
+      setErr(uiError(x, 'No se pudo subir la foto.'));
     } finally {
       btn.disabled = false;
       btn.textContent = 'Guardar foto';

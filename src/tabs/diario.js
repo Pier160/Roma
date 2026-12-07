@@ -1,5 +1,5 @@
 import { DIARY_FONTS, DIARY_MOODS } from '../config.js';
-import { $, db, esc, formatLongDate, iso, ls } from '../state/store.js';
+import { $, db, esc, formatLongDate, iso, ls, uiError } from '../state/store.js';
 import { BOTANICAL_ORNAMENT, I } from '../ui/icons.js';
 import { confirmDialog } from '../ui/modal.js';
 
@@ -358,7 +358,7 @@ export async function renderDiario(el, options = {}) {
         isNewDraft = !activeId;
       }
     } catch (e) {
-      errEl.textContent = e.message || 'No se pudo cargar tu diario.';
+      errEl.textContent = uiError(e, 'No se pudo cargar tu diario.');
     }
     renderIndex();
     renderSheet();
@@ -392,7 +392,7 @@ export async function renderDiario(el, options = {}) {
       await load(true);
       didSave = true;
     } catch (x) {
-      errEl.textContent = x.message || 'No se pudo guardar la página.';
+      errEl.textContent = uiError(x, 'No se pudo guardar la página.');
     } finally {
       saveBtn.disabled = false;
       if (didSave) {
@@ -511,7 +511,7 @@ export async function renderDiario(el, options = {}) {
       draft.isPublic = !nextVal;
       pubBtn.classList.toggle('on', !nextVal);
       pubBtn.innerHTML = !nextVal ? `${I('globe')} Pública` : `${I('lock')} Privada`;
-      errEl.textContent = x.message || 'No se pudo actualizar la visibilidad.';
+      errEl.textContent = uiError(x, 'No se pudo actualizar la visibilidad.');
     } finally {
       pubBtn.disabled = false;
     }
@@ -579,7 +579,7 @@ export async function renderDiario(el, options = {}) {
       isNewDraft = false;
       await load();
     } catch (x) {
-      errEl.textContent = x.message || 'No se pudo eliminar.';
+      errEl.textContent = uiError(x, 'No se pudo eliminar.');
     }
   };
 

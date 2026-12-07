@@ -138,12 +138,38 @@ export const getUser = () => currentUser;
 export const isSupportAdmin = (u = currentUser) =>
   Boolean(u?.email && String(u.email).toLowerCase() === SUPPORT_ADMIN_EMAIL);
 
+export function uiError(err, fallback = 'Ocurrió un error.') {
+  const raw = typeof err === 'string' ? err : err?.message || '';
+  if (!raw) return fallback;
+  if (
+    raw.includes('Missing or insufficient permissions') ||
+    raw.includes('permission-denied') ||
+    raw === 'Cuenta no Autorizada'
+  ) {
+    return 'Cuenta no Autorizada';
+  }
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw);
+      const msg = String(parsed?.error || '');
+      if (msg.includes('Missing or insufficient permissions') || msg.includes('permission-denied')) {
+        return 'Cuenta no Autorizada';
+      }
+      if (msg) return msg;
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+  return raw;
+}
+
 async function syncUserProfile(fbUser) {
-  if (!fbUser) return;
+  if (!fbUser || auth.currentUser?.uid !== fbUser.uid) return;
   const path = `user_profiles/${fbUser.uid}`;
   try {
     const ref = doc(firestore, 'user_profiles', fbUser.uid);
     const snap = await getDoc(ref);
+    if (auth.currentUser?.uid !== fbUser.uid) return;
     const email = String(fbUser.email || '').slice(0, 320);
     const displayName = String(fbUser.displayName || '').trim().slice(0, 120);
     if (!snap.exists()) {
@@ -162,6 +188,7 @@ async function syncUserProfile(fbUser) {
       });
     }
   } catch (error) {
+    if (auth.currentUser?.uid !== fbUser.uid) return;
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -232,8 +259,13 @@ export function initAuth(onChange) {
       const changed = (next?.uid || null) !== (currentUser?.uid || null);
       currentUser = next;
       if (fbUser) {
-        syncUserProfile(fbUser).catch(() => {});
-        syncPendingPortrait();
+        const blockedSupport = sessionStorage.getItem('r:support-entry') === '1' && !isSupportAdmin(fbUser);
+        if (!blockedSupport) {
+          syncUserProfile(fbUser).catch(() => {});
+          if (sessionStorage.getItem('r:visitor-entry') !== '1') {
+            syncPendingPortrait();
+          }
+        }
       }
       if (!settled) {
         settled = true;
@@ -249,8 +281,17 @@ export function initAuth(onChange) {
 export async function login() {
   try {
     const cred = await signInWithPopup(auth, googleAuthProvider);
-    await syncUserProfile(cred.user);
-    await syncPendingPortrait();
+    if (sessionStorage.getItem('r:support-entry') === '1' && !isSupportAdmin(cred.user)) {
+      sessionStorage.removeItem('r:support-entry');
+      await signOut(auth);
+      throw new Error('Cuenta no Autorizada');
+    }
+    if (auth.currentUser?.uid === cred.user.uid) {
+      await syncUserProfile(cred.user).catch(() => {});
+      if (sessionStorage.getItem('r:visitor-entry') !== '1') {
+        await syncPendingPortrait();
+      }
+    }
   } catch (err) {
     if (err?.code === 'auth/popup-closed-by-user') {
       throw new Error('Inicio de sesión cancelado.');
@@ -261,7 +302,7 @@ export async function login() {
     if (err?.code === 'auth/unauthorized-domain') {
       throw new Error('Este dominio no está autorizado en la configuración de Firebase Auth.');
     }
-    throw new Error(err?.message || 'No se pudo iniciar sesión con Google.');
+    throw new Error(uiError(err, 'No se pudo iniciar sesión con Google.'));
   }
 }
 

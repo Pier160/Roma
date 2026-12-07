@@ -1,5 +1,5 @@
 import { SUPPORT_CATEGORIES, SUPPORT_STATUSES } from '../config.js';
-import { $, db, esc, getUser } from '../state/store.js';
+import { $, db, esc, getUser, uiError } from '../state/store.js';
 import { I } from '../ui/icons.js';
 import { confirmDialog, form } from '../ui/modal.js';
 
@@ -170,7 +170,7 @@ export async function renderSoporte(el) {
       rows = await db.list('support_tickets', 'created_at');
       err = '';
     } catch (e) {
-      err = e.message || 'No se pudieron cargar los mensajes de soporte.';
+      err = uiError(e, 'No se pudieron cargar los mensajes de soporte.');
     }
     renderList();
   }
@@ -219,7 +219,7 @@ export async function renderSoporte(el) {
       msgEl.value = '';
       await load();
     } catch (x) {
-      formErrEl.textContent = x.message || 'No se pudo enviar el mensaje.';
+      formErrEl.textContent = uiError(x, 'No se pudo enviar el mensaje.');
     } finally {
       sendBtn.disabled = false;
       sendBtn.innerHTML = `${I('send')} Enviar a soporte`;
@@ -255,7 +255,7 @@ export async function renderSoporte(el) {
         }
       }
     } catch (x) {
-      err = x.message || 'No se pudo completar la acción.';
+      err = uiError(x, 'No se pudo completar la acción.');
       renderList();
     }
   };

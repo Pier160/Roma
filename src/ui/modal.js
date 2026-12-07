@@ -1,4 +1,4 @@
-import { esc } from '../state/store.js';
+import { esc, uiError } from '../state/store.js';
 import { I } from './icons.js';
 
 const closeAllSelects = () => {
@@ -163,7 +163,7 @@ export function form(fields, row = {}, onSave, title = 'Editar') {
       await onSave(v);
       cleanup();
     } catch (x) {
-      err.textContent = x.message || 'Ocurrió un error.';
+      err.textContent = uiError(x, 'Ocurrió un error.');
       btn.disabled = false;
       btn.textContent = 'Guardar';
     }

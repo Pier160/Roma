@@ -1,5 +1,5 @@
 import { SUPPORT_CATEGORIES, SUPPORT_STATUSES } from '../config.js';
-import { $, db, esc, getSpaceOwnerInfo, getUser, isSupportAdmin, resetSpaceOwner } from '../state/store.js';
+import { $, db, esc, getSpaceOwnerInfo, getUser, isSupportAdmin, resetSpaceOwner, uiError } from '../state/store.js';
 import { I } from '../ui/icons.js';
 import { confirmDialog } from '../ui/modal.js';
 
@@ -198,7 +198,7 @@ export async function renderSoporteAdmin(el) {
       [rows] = await Promise.all([db.list('support_tickets', 'created_at'), refreshOwnerInfo()]);
       err = '';
     } catch (e) {
-      err = e.message || 'No se pudieron cargar los tickets de soporte.';
+      err = uiError(e, 'No se pudieron cargar los tickets de soporte.');
     }
     renderList();
   }
@@ -244,7 +244,7 @@ export async function renderSoporteAdmin(el) {
       await refreshOwnerInfo();
       renderList();
     } catch (x) {
-      err = x.message || 'No se pudo restablecer la vinculación.';
+      err = uiError(x, 'No se pudo restablecer la vinculación.');
       renderList();
     }
   };
@@ -301,7 +301,7 @@ export async function renderSoporteAdmin(el) {
         }
       }
     } catch (x) {
-      err = x.message || 'No se pudo guardar el cambio.';
+      err = uiError(x, 'No se pudo guardar el cambio.');
       renderList();
     }
   };

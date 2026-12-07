@@ -1,5 +1,5 @@
 import { NOTE_CATEGORIES } from '../config.js';
-import { $, db, esc } from '../state/store.js';
+import { $, db, esc, uiError } from '../state/store.js';
 import { I } from '../ui/icons.js';
 import { confirmDialog, form } from '../ui/modal.js';
 
@@ -103,7 +103,7 @@ export async function renderNotas(el) {
       rows = await db.list('personal_items', 'created_at');
       err = '';
     } catch (e) {
-      err = e.message || 'No se pudieron cargar las notas.';
+      err = uiError(e, 'No se pudieron cargar las notas.');
     }
     renderGrid();
   }
@@ -156,7 +156,7 @@ export async function renderNotas(el) {
         }
       }
     } catch (x) {
-      err = x.message || 'Ocurrió un error.';
+      err = uiError(x, 'Ocurrió un error.');
       renderGrid();
     }
   };
